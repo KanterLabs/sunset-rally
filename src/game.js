@@ -26,5 +26,5 @@ export function projectMatch(m, me, aim, now, local, pressed, ownClock) {
 }
 
 export function cue(m, now) {
-  return m.phase==='flight' && !m.miss && now >= m.shot.end-EARLY && now<=m.shot.end+LATE
+  return m.phase==='flight' && !m.miss && now >= m.shot.end-EARLY+.055 && now<=m.shot.end+LATE
 }

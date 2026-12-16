@@ -64,7 +64,7 @@ function onlineEvent(data) {
       const first = !m || (m.phase==='over' && data.game.phase!=='over')
       m=data.game
       me=data.player
-      const timeDiff=data.now+data.latency-clock()
+      const timeDiff=data.now+Math.min(.04,data.latency)-clock()
       if (first) {offset=timeDiff;start('online')}
       else offset=.8*offset+.2*timeDiff
       if (!canAct(m,me)) pressed=null

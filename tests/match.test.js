@@ -126,3 +126,11 @@ test('an early release inside the window keeps the ball in flight until the padd
   assert.deepEqual(ballAt(m,now),expected)
   close(ballAt(m,m.shot.start).z,-CONTACT)
 })
+
+test('latency compensation does not penalize a release at the start of the cue',()=>{
+  const m=serve()
+  hold(m,1,m.shot.start)
+  swing(m,1,m.shot.end-.16,{x:0,depth:2},.11)
+  assert.equal(m.miss,null)
+  assert.equal(m.rally,2)
+})

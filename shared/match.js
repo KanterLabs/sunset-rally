@@ -58,7 +58,10 @@ export function swing(m, p, now, aim = neutral(), grace = 0) {
   const power = charge(m,p,now)
   m.press[p] = null
   const serving = m.phase === 'serve'
-  const error = serving ? 0 : now - m.shot.end - grace
+  // Account for a packet arriving late without treating measured network
+  // delay as extra earliness when a player swings before contact.
+  const raw = serving ? 0 : now - m.shot.end
+  const error = raw > 0 ? Math.max(0,raw - grace) : raw
   const perfect = !serving && Math.abs(error) <= PERFECT
   if (error < -EARLY || error > LATE) {
     m.miss = { reason: error < 0 ? 'Too early' : 'Too late', time:now }
