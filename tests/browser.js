@@ -92,8 +92,12 @@ try {
       if (server===p) await returnBall(b)
       await Promise.all([waitForText(p,'#score2',String(i+1)),waitForText(b,'#score1',String(i+1))])
     }
+    await p.locator('#finish').waitFor()
+    await button(p,'skip').click()
     await waitForText(p,'dialog',/Defeat/)
     await waitForText(b,'dialog',/You win/)
+    await waitForText(p,'.series',/0W · 1L · 1 loss streak/)
+    await waitForText(b,'.series',/1W · 0L · 1 win streak/)
     await button(p,'replay').click()
     await waitForText(b,'dialog',/rematch!/)
     await button(b,'replay').click()
@@ -105,6 +109,13 @@ try {
   }
   await b.close()
   await waitForText(p,'dialog',/Friend left/)
+  if (process.env.FULL_MATCH) {
+    await p.reload()
+    await button(p,'daily').click()
+    await button(p,'records').click()
+    await waitForText(p,'.rivalry',/0W · 1L · 1 loss streak/)
+    console.log('Replay, mirrored rivalry streaks and browser persistence passed')
+  }
   await p.close()
   console.log('Invite, online return, mirrored scores and disconnect passed')
   const mobile=await page('',true)

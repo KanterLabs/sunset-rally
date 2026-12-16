@@ -70,12 +70,12 @@ function batFace() {
   return shape
 }
 
-export function paddle(red) {
+export function paddle(red,gold=false) {
   const bat = new T.Group()
   const shape = batFace()
   const veneer = lit(0xf8b677)
   const edge = lit(0x241c38)
-  const rubber = lit(red ? 0xf51635 : 0x241b44, { specular: 0x1c0b15 })
+  const rubber = lit(gold ? 0xffcc43 : red ? 0xf51635 : 0x241b44, { specular: 0x1c0b15 })
   function layer(depth, z, bevel, front, sides) {
     const geometry = new T.ExtrudeGeometry(shape, {
       depth, steps: 1, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3, curveSegments: 28
@@ -84,10 +84,11 @@ export function paddle(red) {
   }
   layer(.058, -.029, .009, veneer, veneer)
   layer(.01, -.005, .01, edge, edge)
-  layer(.027, .041, .009, rubber, red ? lit(0xfb3343) : edge)
+  layer(.027, .041, .009, rubber, gold ? lit(0xff9c24) : red ? lit(0xfb3343) : edge)
   layer(.024, -.068, .009, edge, edge)
   const face = texture(512,512, (g,w,h) => {
-    g.fillStyle = gradient(g, 0,h, red ?
+    g.fillStyle = gradient(g, 0,h, gold ?
+      [[0,'#ffd02d'],[.26,'#fffda5'],[.37,'#ffca32'],[.68,'#d06809'],[.89,'#ffde50'],[1,'#fa9213']] : red ?
       [[0,'#ff5842'],[.42,'#ff2335'],[1,'#be0034']] :
       [[0,'#51418d'],[.52,'#27204e'],[1,'#100e28']])
     g.fillRect(0,0,w,h)

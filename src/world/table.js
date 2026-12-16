@@ -88,7 +88,8 @@ export function makeTable() {
   const beam = lit(0x252550)
   const edge = lit(0x1f3eb3)
   const map = texture(1024, 1800, paintTable)
-  surface(parent,flat(0xffffff,{ map }),2*W,2*L,0,0,0)
+  const top=surface(parent,flat(0xffffff,{ map }),2*W,2*L,0,0,0)
+  top.name="playing-surface"
   box(parent,edge,W*2,.074,L*2,0,-.039,0)
   box(parent,flat(0xf4f4ff),W*2.003,.016,L*2.003,0,-.012,0)
   box(parent,frame,W*2 - .055,.141,L*2 - .055,0,-.141,0)

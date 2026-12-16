@@ -12,13 +12,26 @@ Choose **Play vs CPU** to start. Use the mouse to aim the yellow marker. Hold **
 - Escape pauses offline play. Online play keeps running while the leave prompt is open.
 - Difficulty and your best rally are saved in the current browser.
 
+## Arcade play
+
+Pick a court with the arrows in the lower-right corner. Select **Classic** to switch rules before a solo, same-device or hosted match. The host chooses both the rules and the court for online play.
+
+- **Spin and power** are independent. Flick the pointer sideways in the last fraction of a second to bend the shot, or use a lateral aim key. Charge for 0.78 seconds for full power. After 1.02 seconds the marker drifts. A perfect return ignites the ball. Three consecutive perfect returns by one player in a rally fire a Supernova automatically.
+- **Multi-ball** splits the first return into three playable balls. Track the gold ring and release for each ball. The first miss ends the point. **Tiny paddles** shrinks the paddles and tightens the timing window. **Chaos** combines both rules.
+- **Sudden death** dims the court at 4–4. The match ends with a skippable slow-motion replay. The motion setting also controls this replay.
+- **Boss Tour** has five selectable CPU rivals. Each uses a different play style on their home court with Classic rules. Orbit Station has a floating shot arc. A win marks the boss beaten and offers the next opponent.
+- **Daily** opens daily goals, records and gear. Goals rotate at 00:00 UTC. A perfect return unlocks the fireball, completing any daily goal earns the rainbow trail, and beating a boss unlocks the golden paddle. Select earned gear to equip it. Speed is the average horizontal shot speed in arcade units scaled to km/h.
+- **Rivalries** track results for each pair of browsers. Use the four reaction buttons or number keys 1–4 between points online. Shared-device records belong to P1.
+
+Progress, loadout, and a random player identifier live in local browser storage. Clearing site data or switching profiles resets this browser's progress. The server uses a hash of the two IDs to associate new rooms with the same rivalry. It keeps no player database.
+
 ## Run locally
 
 Use Node.js 22.12 or newer. Run `npm ci` and `npm run dev` to develop. For production, use `npm run build` followed by `npm start`. The production server defaults to http://127.0.0.1:8080 and serves WebSockets at /play. Set BIND and PORT to change the listening address. Set PUBLIC_HOST only behind HTTPS with the original Host header preserved.
 
 ## Verify
 
-Run `npm test` for the match rules and physics. Install the Playwright Chromium runtime with `npx playwright install chromium` if needed. Run `npm run test:browser` for browser controls and an online rally in two browser contexts. Set TARGET to test an existing deployed site.
+Run `npm test` for the match rules and physics. Install the Playwright Chromium runtime with `npx playwright install chromium` if needed. Run `npm run test:browser` for browser controls and an online rally in two browser contexts. Run `node tests/arcade-browser.js` to verify the boss and progress menus, reactions, room code, synced venue and a three-ball rally. Set TARGET to test an existing deployed site.
 
 ## Hosting
 

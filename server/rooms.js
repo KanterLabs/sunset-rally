@@ -1,6 +1,14 @@
-import { randomInt } from 'node:crypto'
+import { randomInt, createHash } from 'node:crypto'
 import { WebSocketServer, WebSocket } from 'ws'
 import { newMatch, swing, tick, hold } from '../shared/match.js'
+
+import { EMOTES, kit, rules } from '../shared/arcade.js'
+
+// A per-pair hash lets both browsers remember a rivalry across new rooms.
+// The other player's original browser identifier never leaves the server.
+function pairing(players) {
+  return createHash('sha256').update(players.map(p=>p.id).sort().join(':')).digest('hex').slice(0,24)
+}
 
 const clock = () => performance.now()/1000
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -32,12 +40,14 @@ export function installRooms(server, hostname = '') {
   }
   function sync(room) {
     for (const [player, client] of room.players.entries()) {
-      send(client,{type:'state', player, game:room.game, now:clock(), latency:client.latency})
+      send(client,{type:'state', player, game:room.game, pair:room.pair, now:clock(), latency:client.latency})
     }
   }
   function start(room) {
     room.rematch = new Set()
-    room.game = newMatch(clock(), null, room.game ? 1-room.game.first : 0)
+    room.pair = pairing(room.players)
+    room.game = newMatch(clock(), null, room.game ? 1-room.game.first : 0, room.rules)
+    room.game.kits = room.players.map(p=>p.gear)
     sync(room)
   }
   function closeRoom(ws) {
@@ -71,10 +81,12 @@ export function installRooms(server, hostname = '') {
       try { action = JSON.parse(payload) } catch { return ws.close(1003) }
       if (typeof action?.type !== 'string') return
       if (!ws.room) {
+        ws.id = typeof action.id==='string' && /^[a-f0-9]{32}$/.test(action.id) ? action.id : makeCode()
+        ws.gear = kit(action.gear)
         if (action.type === 'create') {
           let code = makeCode()
           while (rooms.has(code)) code = makeCode()
-          ws.room = {code, players:[ws], game:null, created:now}
+          ws.room = {code, players:[ws], game:null, created:now, rules:rules(action.rules)}
           rooms.set(code,ws.room)
           send(ws,{type:'created',code})
         } else if (action.type === 'join') {
@@ -89,6 +101,13 @@ export function installRooms(server, hostname = '') {
       const room = ws.room, m = room.game
       if (!m) return
       const p = room.players.indexOf(ws)
+      if (action.type==='emote') {
+        if (m.phase==='flight' || !Number.isInteger(action.index) || !EMOTES[action.index]) return
+        if (now < (ws.emoteAfter ?? 0)) return
+        ws.emoteAfter = now+1.2
+        broadcast(room,{type:'emote',player:p,index:action.index})
+        return
+      }
       if (m.phase === 'over') {
         if (action.type !== 'rematch') return
         room.rematch.add(p)

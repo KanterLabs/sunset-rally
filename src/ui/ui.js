@@ -1,21 +1,24 @@
 import {
   createIcons, CircleHelp, Volume2, VolumeX, Settings, Play, Users, ChevronRight, Flame, X,
+  Crown, ChevronLeft, ChevronDown, MapPin, Check, Zap, Waves, Orbit, CloudRain, Rainbow, Lock, ThumbsUp, Laugh, Heart, Hand, Wind, Sunset, Building2, Ship, Mountain,
   Pause, Link2, Home, Copy, RotateCcw, Keyboard, Target, Timer, Trophy, Plus, LogOut,
 } from 'lucide'
+import { BOSSES, COURTS, EMOTES, RULES, sudden, size } from '../../shared/arcade.js'
 import { GOAL } from '../../shared/court.js'
 import { cue } from '../game.js'
 
 const icons = { CircleHelp,Volume2,VolumeX,Settings,Play,Users,ChevronRight,Flame,X,Pause,
-  Link2,Home,Copy,RotateCcw,Keyboard,Target,Timer,Trophy,Plus,LogOut }
+  Link2,Home,Copy,RotateCcw,Keyboard,Target,Timer,Trophy,Plus,LogOut,
+  Crown,ChevronLeft,ChevronDown,MapPin,Check,Zap,Waves,Orbit,CloudRain,Rainbow,Lock,ThumbsUp,Laugh,Heart,Hand,Wind,Sunset,Building2,Ship,Mountain }
 export const $ = s => document.querySelector(s)
-const icon = name => '<i data-icon="'+name+'"></i>'
+export const icon = name => '<i data-icon="'+name+'"></i>'
 const button = (act,label,symbol,main=false) =>
   '<button data-act="'+act+'" class="action'+(main?' primary':'')+'">'+icon(symbol)+'<b>'+label+'</b>'+icon('ChevronRight')+'</button>'
 const modal = $('#modal')
 const touch = matchMedia('(pointer:coarse)').matches
 const clock = () => performance.now()/1000
 const refresh = () => createIcons({icons, nameAttr:'data-icon'})
-let back, messageUntil = 0
+let back, messageUntil=0, bubbleUntil=0
 export const showing = () => modal.open
 export function dismiss() {
   modal.close()
@@ -28,7 +31,7 @@ modal.addEventListener('click', e=>{
   const b=modal.getBoundingClientRect()
   if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) goBack()
 })
-function panel(title, body, onClose = dismiss) {
+export function panel(title, body, onClose = dismiss) {
   back = onClose
   modal.innerHTML = (back ? '<button class="close" aria-label="Close" data-act="back">'+icon('X')+'</button>':'')+
     '<h2 id="modal-title">'+title+'</h2>'+body
@@ -41,10 +44,6 @@ export function updateMute(enabled) {
   sound.setAttribute('aria-label',enabled?'Mute sound':'Enable sound')
   refresh()
 }
-export function setBest(value) {
-  $('#best').hidden = !value
-  $('#best span').textContent = value
-}
 export function showHome(playing) {
   dismiss()
   $('#options').dataset.act = playing ? 'pause':'settings'
@@ -53,7 +52,11 @@ export function showHome(playing) {
   document.body.classList.toggle('playing',playing)
   $('#home').inert = playing
   $('#match').hidden = !playing
-  messageUntil = 0
+  messageUntil=bubbleUntil=0
+  $('#reactions').innerHTML=emotes()
+  $('#finish').hidden=true
+  $('#club').hidden=playing
+  document.body.classList.remove('sudden','cinema')
   refresh()
 }
 export function settings(s) {
@@ -68,11 +71,14 @@ export function help() {
   panel('How to play',row('Target',touch?'Drag to aim the yellow target. Your paddle tracks the ball.':'Move your mouse to aim on the far side. Your paddle tracks the ball.')+
     row('Keyboard',touch?'Hold your finger down to charge. Lift to serve.':'Hold <kbd>Space</kbd> to charge your shot. Release to serve.')+
     row('Timer','Release as the ball reaches your paddle. Time it just right for a perfect shot.')+
+    row('Wind','Flick sideways as you release for spin. Hold too long and your aim starts drifting.')+
+    row('Flame','Three perfect returns in a row unleash a Supernova smash. Watch the gold ring in multiball.')+
     row('Trophy','First to <strong>'+GOAL+'</strong> points wins. Serve switches every two points.'))
 }
-export function multi(error='') {
+export function multi(s,error='') {
   panel('Multiplayer',
     (error?'<p class="error">'+error+'</p>':'')+
+    '<p class="room-rules">'+COURTS[s.arena]+' · '+RULES[s.rule][0]+'</p>'+
     button('create','Create room','Plus',true)+
     '<form id="join"><input name="room" type="text" maxlength="6" aria-label="Room code" placeholder="Room code" required pattern="[A-Za-z0-9]{6}" autocapitalize="characters" autocomplete="off" spellcheck="false"><button>Join</button></form>'+
     '<div class="divider">or</div>'+button('local','Same device','Users'))
@@ -92,16 +98,57 @@ export function pause(mode,onClose) {
     button('resume',mode === 'online'?'Keep playing':'Resume','Play',true)+
     button('home',mode === 'online'?'Leave match':'Main menu','LogOut'),onClose)
 }
-export function end(game, me, mode, status = '') {
-  const win = game.winner===me
-  const title = mode==='local'?'P'+(game.winner+1)+' wins!':win?'You win!':'Defeat'
-  panel(title,'<div class="result">'+game.score[me]+' <em>–</em> '+game.score[1-me]+'</div>'+
-    '<p>Best rally <strong>'+game.best+'</strong></p>'+
+function emotes() {
+  return EMOTES.map((word,i)=>'<button data-act="emote'+i+'" aria-label="'+word+'" title="'+word+'">'+
+    icon(['ThumbsUp','Zap','Laugh','Heart'][i])+'</button>').join('')
+}
+const banter=[
+  ['Think fast!','Can you go faster?','Too quick for me!'],
+  ['Watch the corners.','Right on the line!','Nicely placed.'],
+  ['Bring the heat!','That one had some fire!','Now we’re cooking!'],
+  ['Mind the orbit.','Out of this world!','Perfect landing.'],
+  ['Try to read my spin.','Fooled you!','You saw that coming!'],
+]
+export function bossLine(m) {
+  if (m.boss===null) return
+  const line=m.winner===null?0:m.winner===1?1:2
+  $('#bubble').textContent=BOSSES[m.boss].name+' · '+banter[m.boss][line]
+  bubbleUntil=clock()+(line?1.23:2.35)
+}
+export function reaction(from,i) {
+  const msg=from+' · '+EMOTES[i]
+  $('#bubble').textContent=msg
+  if ($('#end-emoji')) $('#end-emoji').textContent=msg
+  bubbleUntil=clock()+1.65
+}
+export function series(r) {
+  if (!r) return ''
+  const label=r.streak>0?'win':'loss'
+  return r.wins+'W · '+r.losses+'L · '+Math.abs(r.streak)+' '+label+' streak'
+}
+export function end(game,me,mode,track,profile,status='') {
+  const win=game.winner===me
+  const title=mode==='local'?'P'+(game.winner+1)+' wins!':win?'You win!':'Defeat'
+  const boss=game.boss
+  const duel=profile.rivalries[track.duel]
+  const next=win && boss!==null && boss<BOSSES.length-1
+  const score=game.score[me]+' <em>–</em> '+game.score[1-me]
+  const awards=track.awards.map(a=>'<small>'+a+'</small>').join('')
+  panel(title,'<div class="result">'+score+'</div>'+
+    '<p class="result-data">Best rally <strong>'+game.best+'</strong> · Top shot <strong>'+game.stats[me].fastest+' km/h</strong></p>'+
+    (duel?'<div class="series">'+(mode==='local'?'P1 · ':'')+series(duel)+'</div>':'')+
+    (mode==='online'?'<div class="emotes">'+emotes()+'</div><span id="end-emoji" role="status"></span>':'')+
+    (boss!==null?'<p class="series">'+BOSSES[boss].name+' · '+profile.beat.length+'/5 bosses beaten</p>':'')+
+    (awards?'<div class="awards">'+awards+'</div>':'')+
     (status?'<p class="status">'+status+'</p>':'')+
-    (status.startsWith('Waiting')?'':button('replay',mode==='online'?'Rematch':'Play again','RotateCcw',true))+
+    (next?button('boss'+(boss+1),'Next boss','Crown',true):'')+
+    (status.startsWith('Waiting')?'':button('replay',mode==='online'?'Rematch':'Play again','RotateCcw',!next))+
     button('home','Main menu','Home'),null)
 }
-export function praise() { messageUntil = clock()+.54 }
+export function praise(message) {
+  messageUntil=clock()+.59
+  $('#feedback').textContent=message
+}
 const text = (sel,value) => {
   const el = $(sel)
   if (el.textContent!==String(value)) el.textContent = value
@@ -120,7 +167,7 @@ export function hud(m, mode, me, now, view) {
   const error = m.miss?.reason
   const waiting = !own || m.miss
   const player = local ? 'P'+(m.turn+1)+' · ':''
-  const opponent = mode==='cpu'?'CPU':'Rival'
+  const opponent = BOSSES[m.boss]?.name ?? (mode==='cpu'?'CPU':'Rival')
   const power = view.pose[m.turn===me ? 0:1].power
   const key = '<kbd>'+(local && m.turn===1?'W':'Space')+'</kbd>'
   const ending = ['point','over'].includes(m.phase)
@@ -132,7 +179,21 @@ export function hud(m, mode, me, now, view) {
   $('#rally').classList.toggle('hot',m.rally>=5)
   $('#recap').hidden = m.phase!=='point'
   $('#feedback').hidden = ending || clock()>messageUntil
-  text('#feedback','Perfect!')
+  $('#bubble').hidden=clock()>=bubbleUntil || !!view.replay
+  $('#reactions').hidden=mode!=='online' || !['point','serve'].includes(m.phase)
+  $('#finish').hidden=!view.replay
+  $('#telemetry').hidden=!!view.replay
+  document.body.classList.toggle('cinema',!!view.replay)
+  document.body.classList.toggle('sudden',sudden(m) || (ending && m.score.includes(4) && m.phase==='over'))
+  const chain=local?m.turn:me
+  text('#chain span',local?'P'+(chain+1):'Combo')
+  const filled=m.lastHit?.special && m.lastHit.p===chain ? 3 : m.combo[chain]
+  const dots=$('#chain').children
+  for (let i=1;i<=3;i++) dots[i].classList.toggle('lit',i<=filled)
+  text('#pace',m.lastHit?m.lastHit.speed+' km/h':COURTS[m.arena])
+  const note=m.extra.length?'3 balls · tap each':m.rule>=2?'Size '+Math.round(size(m)*100)+'%':''
+  $('#twist').hidden=!(note||sudden(m))
+  text('#twist',sudden(m)?'Sudden death':note)
   $('#power').hidden = ending || Boolean(waiting)
   $('#guidance').hidden = ending
   if (ending) {
@@ -142,10 +203,12 @@ export function hud(m, mode, me, now, view) {
   }
   $('#power span').style.transform = 'scaleX('+power+')'
   $('#power').classList.toggle('full',power>=.99)
+  $('#power').classList.toggle('overheated',view.overcharge)
   $('#guidance').classList.toggle('now',onTime)
   if (error) guide(player+error)
   else if (!own) guide(opponent+(serving?' to serve':' to return'))
   else if (onTime) guide(player+(power?'Release!':(touch?'Tap!':'Tap '+key)))
+  else if (view.overcharge) guide(player+'Overcharged! Release now')
   else if (power && serving) guide(player+'Release to serve')
   else if (power) guide(player+'Release at contact')
   else {

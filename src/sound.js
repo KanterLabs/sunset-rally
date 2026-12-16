@@ -23,6 +23,9 @@ function note(hz, duration, volume, offset = 0, type = 'sine', end = hz) {
 }
 export function sound(what) {
   switch (what) {
+    case 'super': note(153,.43,.18,0,'triangle',64); note(1235,.46,.13,.06,'sine',1900); break
+    case 'replay': note(324,.62,.12,0,'triangle',73); break
+    case 'react': note(733,.16,.06,0,'sine',988); break
     case 'click': note(455,.095,.1,0,'sine',720); break
     case 'bounce': note(780,.066,.085,0,'sine',520); note(190,.08,.05); break
     case 'perfect': note(1046,.19,.08,.023); note(1568,.28,.07,.066)

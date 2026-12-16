@@ -64,15 +64,13 @@ nav {display:flex;flex-direction:column;width:81%;margin:auto;gap:.044em}
 .action svg {width:1.01em;height:1.01em;stroke-width:2.7}
 .action svg:last-child {margin-left:auto;width:.88em;height:.88em;stroke-width:3.5}
 .action.primary svg:first-child {fill:currentColor;stroke-width:2.3}
-#help,#best {
+#help {
   position:absolute;display:flex;align-items:center;gap:.5em;
   bottom:max(env(safe-area-inset-bottom),3.9vh);font-size:clamp(17px,1.43vw,23px);
   font-weight:800;filter:drop-shadow(0 2px 2px #301338b5);padding:.28em;
 }
 #help {left:calc(var(--edge) - .28em);transition:color .2s}
-#help svg,#best svg {width:1.25em;height:1.25em}
-#best {right:var(--edge)}
-#best span,#best svg {color:var(--gold)}
+#help svg {width:1.25em;height:1.25em}
 @media(hover:hover){
   .round:hover {transform:translateY(-3px);color:var(--gold)}
   .action:hover {transform:translateY(-3px) scale(1.025);filter:brightness(1.11)}
@@ -85,7 +83,7 @@ nav {display:flex;flex-direction:column;width:81%;margin:auto;gap:.044em}
   nav {width:min(76vw,40vh);font-size:min(94vw,49vh);position:absolute;left:50%;transform:translateX(-50%);top:68.3%}
   .tools {gap:8px;top:max(13px,env(safe-area-inset-top));right:14px}
   .round {width:40px;border-width:2px}
-  #help,#best {font-size:16px;bottom:max(2.7vh,env(safe-area-inset-bottom))}
+  #help {font-size:16px;bottom:max(2.7vh,env(safe-area-inset-bottom))}
 }
 @media(prefers-reduced-motion:reduce){
   * {transition:none!important;animation:none!important}

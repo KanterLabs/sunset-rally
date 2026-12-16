@@ -1,124 +1,129 @@
-import { clamp, lerp, side, LIMIT, CONTACT, BALL, GOAL } from './court.js'
+import { clamp, lerp, side, CONTACT, BALL, GOAL } from './court.js'
+import {
+  CHARGE, PERFECT, EARLY, LATE, COMBO, BOSSES, rules, stats, landing, windowScale, cpuServe, planCpu,
+} from './arcade.js'
+export { CHARGE, PERFECT, EARLY, LATE } from './arcade.js'
 
-export const CHARGE = .78
-export const PERFECT = .065
-export const EARLY = .205
-export const LATE = .135
-const DEPTH = 1.66
-const HEIGHT = .54
-const neutral = () => ({x:0, depth:DEPTH})
-
-// All times are monotonic seconds. A stroke is compact enough to send once
-// over the network. Each player can sample its full trajectory every frame.
-export function newMatch(now, cpu = null, first = 0) {
+const HEIGHT=.54
+const SPACING=.47
+export function newMatch(now,cpu=null,first=0,options={}) {
+  const boss=cpu!==null && Number.isInteger(options.boss) && BOSSES[options.boss] ? options.boss : null
+  const config=boss===null ? rules(options) : {arena:BOSSES[boss].court,rule:0}
   return {
-    phase:'serve', turn:first, first, started:now, score:[0,0], rally:0, best:0,
-    cpu, shot:null, press:[null,null], lastX:[0,0], miss:null, winner:null,
-    lastHit:null, seq:0, ai:cpu !== null && first === 1 ? cpuServe(now) : null
+    ...config,boss,phase:'serve',turn:first,first,started:now,score:[0,0],rally:0,best:0,
+    cpu,shot:null,extra:[],press:[null,null],lastX:[0,0],miss:null,winner:null,
+    combo:[0,0],stats:[stats(),stats()],lastHit:null,seq:0,
+    ai:cpu!==null && first===1 ? cpuServe(now,boss) : null
   }
 }
-
-export function charge(match, player, now) {
-  const from = match.press[player]
-  return from === null ? 0 : clamp((now - from)/CHARGE, 0, 1)
+export function charge(m,p,now) {
+  return m.press[p]===null ? 0 : clamp((now-m.press[p])/CHARGE,0,1)
 }
-
-export function canAct(m, p) {
-  return m.turn === p && !m.miss && (m.phase === 'flight' || m.phase === 'serve')
+export function canAct(m,p) {
+  return m.turn===p && !m.miss && (m.phase==='flight' || m.phase==='serve')
 }
-
-export function hold(m, p, now) {
-  if (!canAct(m,p) || m.press[p] !== null) return false
-  m.press[p] = now
+export function hold(m,p,now) {
+  if (!canAct(m,p) || m.press[p]!==null) return false
+  m.press[p]=now
   return true
 }
 
-function cpuServe(now) {
-  return {hold:now+.45, release:now+.87, aim:{x:Math.random()*2-1,depth:DEPTH}}
-}
-
-function planCpu(m, now) {
-  const s = m.shot
-  const difficulty = m.cpu
-  const reach = Math.abs(s.endX - m.lastX[1])/3.6
-  const pressure = .16 * s.power + .16 * reach + (s.perfect ? .12 : 0) + Math.min(.2,m.rally*.025)
-  const miss = (m.rally>1 || s.power>.66) && Math.random() < clamp(pressure - [.03,.19,.325][difficulty],.02,.64)
-  const spread = [.138,.097,.069][difficulty]
-  const delay = miss ? .34 : (Math.random()*2-1)*spread
-  const power = [.22,.43,.68][difficulty] + .31*Math.random()
-  m.ai = {
-    hold:Math.max(now, s.end + delay - power*CHARGE),
-    release:s.end + delay,
-    aim:{ x:(Math.random()-.5)*[1.7,2.8,3.38][difficulty], depth:1.1 + Math.random()*1.18 }
+function trajectory(m,p,now,aim,power,held,perfect,special) {
+  const from=m.shot?.endX ?? 0
+  const {x,depth}=landing(aim,held)
+  const spin=clamp(Number.isFinite(aim?.spin)?aim.spin:0,-1,1)
+  const speed=special?1:power*(perfect || !m.shot ? 1 : .85)
+  const speedup=Math.min(.37,.024*m.rally)
+  const gravity=m.arena===4 ? .19 : 0
+  const rush=(p===1 && m.boss===0) ? .13 : 0
+  let duration=Math.max(.69,1.46-.47*speed-speedup-(perfect?.12:0)-(special?.23:0)+gravity-rush)
+  // A three-ball rally is a queue of independent trajectories. Leave time
+  // to tap for each ball, even when two players return at different speeds.
+  if (m.extra.length) duration=Math.max(duration,m.extra.at(-1).end+SPACING-now)
+  const incoming=m.shot && now===m.shot.end ? {...m.shot,before:null} : null
+  return {
+    id:m.seq+1, receiver:1-p, from,x,depth,spin,perfect,super:special,power:speed,
+    endX:clamp(x+(x-from)*.12+spin*.35,-1.8,1.8),
+    start:now,end:now+duration,duration,bounce:(CONTACT+depth)/(2*CONTACT),
+    arc:.96-.37*speed+.21*(2-depth)+gravity*2.35, float:m.arena===4,
+    before:incoming
   }
 }
-
-export function swing(m, p, now, aim = neutral(), grace = 0) {
-  if (!canAct(m,p) || m.press[p] === null) return false
-  const power = charge(m,p,now)
-  m.press[p] = null
-  const serving = m.phase === 'serve'
-  // Account for a packet arriving late without treating measured network
-  // delay as extra earliness when a player swings before contact.
-  const raw = serving ? 0 : now - m.shot.end
-  const error = raw > 0 ? Math.max(0,raw - grace) : raw
-  const perfect = !serving && Math.abs(error) <= PERFECT
-  if (error < -EARLY || error > LATE) {
-    m.miss = { reason: error < 0 ? 'Too early' : 'Too late', time:now }
-    return true
-  }
-  // An early release starts the swing. Finish the incoming arc before contact.
-  m.incoming = !serving && now < m.shot.end ? m.shot : null
-  if (m.incoming) now = m.incoming.end
-  const launchX = serving ? 0 : m.shot.endX
-  const x = clamp(Number.isFinite(aim?.x) ? aim.x : 0, -LIMIT, LIMIT)
-  const depth = clamp(Number.isFinite(aim?.depth) ? aim.depth : DEPTH, 1, 2.34)
-  const speed = power * (perfect || serving ? 1 : .85)
-  const duration = Math.max(.69, 1.46 - .47*speed - .012*m.rally - (perfect?.09:0))
-  const bounce = (CONTACT+depth)/(2*CONTACT)
-  const endX = clamp(x+(x-launchX)*.12,-1.8,1.8)
-  m.shot = {
-    from:launchX, x, endX, bounce, depth, power:speed, perfect,
-    start:now, end:now+duration, duration, arc: .96 - .37*speed + .21*(2-depth)
-  }
-  m.phase = 'flight'
-  m.started = now
-  m.lastX[p] = launchX
-  m.turn = 1-p
-  m.rally++
-  m.best = Math.max(m.rally, m.best)
-  m.lastHit = {p, now, perfect, serving}
-  m.seq++
-  m.ai = null
-  if (m.cpu !== null && m.turn === 1) planCpu(m,now)
-  return true
-}
-
-function award(m, now) {
-  const winner = 1-m.turn
-  m.score[winner]++
-  m.phase = m.score[winner] >= GOAL ? 'over' : 'point'
-  m.started = now
-  m.winner = winner
-  m.miss ??= {reason:m.press[m.turn] === null ? 'Missed' : 'Too late', time:now}
-  m.press = [null,null]
-  m.ai = null
-  m.seq++
-}
-
-export function tick(m, now, grace = 0) {
-  if (m.phase === 'point' && now >= m.started + 1.18) {
-    const first = (m.first + Math.floor((m.score[0]+m.score[1])/2)) % 2
-    Object.assign(m, {
-      phase:'serve', turn:first, lastX:[0,0], shot:null, incoming:null, miss:null, started:now, rally:0,
-      lastHit:null, winner:null, seq:m.seq+1,
-    })
-    if (m.cpu !== null && m.turn === 1) {
-      m.ai = cpuServe(now)
+function queue(m,shot) {
+  m.extra.push(shot)
+  if ((m.rule===1 || m.rule===3) && m.rally===2) {
+    const lanes=[-1.42,0,1.42].sort((a,b)=>Math.abs(b-shot.x)-Math.abs(a-shot.x))
+    for (const [i,x] of lanes.slice(0,2).entries()) {
+      const delay=(i+1)*SPACING
+      m.extra.push({...shot, id:-1-i, x,endX:x,spin:0,arc:shot.arc+.12*(i+1),
+        end:shot.end+delay,duration:shot.duration+delay})
     }
+  }
+  m.shot=m.extra.shift()
+  m.turn=m.shot.receiver
+}
+export function swing(m,p,time,aim={},grace=0) {
+  if (!canAct(m,p) || m.press[p]===null) return false
+  const held=time-m.press[p], power=charge(m,p,time)
+  m.press[p]=null
+  const serving=m.phase==='serve'
+  const raw=serving ? 0 : time-m.shot.end
+  const error=raw>0 ? Math.max(0,raw-grace) : raw
+  const scale=windowScale(m)
+  const perfect=!serving && Math.abs(error)<=PERFECT*scale
+  if (error < -EARLY*scale || error>LATE*scale) {
+    m.miss={reason:error<0?'Too early':'Too late',time}
     return true
   }
-  if (m.phase === 'flight' && now >= m.shot.end + LATE + grace) {
+  const now=raw<0?m.shot.end:time
+  if (!serving) m.combo[p]=perfect?m.combo[p]+1:0
+  const special=m.combo[p]===COMBO
+  if (special) m.combo[p]=0
+  const shot=trajectory(m,p,now,aim,power,held,perfect,special)
+  m.phase='flight'
+  m.started=now
+  m.lastX[p]=shot.from
+  m.rally++
+  m.best=Math.max(m.rally,m.best)
+  const record=m.stats[p]
+  record.hits++
+  if (perfect) record.perfect++
+  if (special) record.supers++
+  if (Math.abs(shot.spin)>.32) record.spins++
+  if (Math.abs(shot.x)>1.27 && shot.depth>=1.85) record.corners++
+  // Average horizontal speed in arcade units, with one world unit = 1 metre.
+  const speed=Math.round(3.6*Math.hypot(2*CONTACT,shot.endX-shot.from)/shot.duration)
+  record.fastest=Math.max(record.fastest,speed)
+  m.lastHit={p,now,perfect,special,serving,id:shot.id,speed}
+  m.seq++
+  queue(m,shot)
+  m.ai=m.cpu!==null && m.turn===1 ? planCpu(m,now) : null
+  return true
+}
+function award(m,now) {
+  const winner=1-m.turn
+  m.score[winner]++
+  const lost=m.stats[m.turn]
+  lost.deficit=Math.max(lost.deficit,m.score[winner]-m.score[m.turn])
+  m.phase=m.score[winner]>=GOAL?'over':'point'
+  m.started=now
+  m.winner=winner
+  m.miss ??= {reason:m.press[m.turn]===null?'Missed':'Too late',time:now}
+  m.press=[null,null]
+  m.ai=null
+  m.seq++
+}
+export function tick(m,now,grace=0) {
+  if (m.phase==='point' && now>=m.started+1.28) {
+    const first=(m.first+Math.floor((m.score[0]+m.score[1])/2))%2
+    Object.assign(m,{
+      phase:'serve',turn:first,lastX:[0,0],shot:null,extra:[],combo:[0,0],
+      miss:null,started:now,rally:0,lastHit:null,winner:null,seq:m.seq+1,
+    })
+    if (m.cpu!==null && first===1) m.ai=cpuServe(now,m.boss)
+    return true
+  }
+  if (m.phase==='flight' && now>=m.shot.end+LATE*windowScale(m)+grace) {
     award(m,now)
     return true
   }
@@ -129,17 +134,19 @@ export function tick(m, now, grace = 0) {
   return false
 }
 
-export function ballAt(m, now) {
-  if (!m.shot) return {x:0,y:.61,z:2.66*side(m.turn)}
-  const incoming = m.incoming && now < m.shot.start
-  const direction = side(m.turn) * (incoming ? -1 : 1)
-  const s = incoming ? m.incoming : m.shot
-  const t = clamp((now - s.start) / s.duration, 0, 1.19)
-  const bounced = t >= s.bounce
-  const u = bounced ? (t-s.bounce)/(1-s.bounce) : t/s.bounce
-  const x = bounced ? lerp(s.x,s.endX,u) : lerp(s.from,s.x,u)
-  const z = (2*t-1)*direction*CONTACT
-  const arc = bounced ? Math.min(.24,(1-s.bounce)*.57) : s.arc
-  const y = (bounced ? lerp(BALL,HEIGHT,u) : lerp(HEIGHT,BALL,u)) + 4*arc*u*(1-u)
+export function sampleBall(shot,now) {
+  const s=shot.before && now<shot.start ? shot.before : shot
+  const t=clamp((now-s.start)/s.duration,0,1.19)
+  const bounced=t>=s.bounce
+  const u=bounced?(t-s.bounce)/(1-s.bounce):t/s.bounce
+  const bend=s.spin*4*u*(1-u)
+  const x=bounced ? lerp(s.x,s.endX,u)+bend*.065 : lerp(s.from,s.x,u)-bend*.68
+  const z=(2*t-1)*side(s.receiver)*CONTACT
+  const arc=bounced ? Math.min(.24,(1-s.bounce)*.57) : s.arc
+  const loft=s.float ? 1-Math.pow(2*u-1,4) : 4*u*(1-u)
+  const y=(bounced?lerp(BALL,HEIGHT,u):lerp(HEIGHT,BALL,u))+arc*loft
   return {x,y,z}
+}
+export function ballAt(m,now) {
+  return m.shot ? sampleBall(m.shot,now) : {x:0,y:.61,z:2.66*side(m.turn)}
 }

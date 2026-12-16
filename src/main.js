@@ -1,30 +1,34 @@
 import './base.css'
 import './ui/game.css'
+import './ui/arcade.css'
+import * as panels from './ui/arcade.js'
+import { loadProfile, saveProfile, track } from './profile.js'
+import { latest, rules, COURTS, EMOTES, currentShots } from '../shared/arcade.js'
 import * as ui from './ui/ui.js'
 import { createCourt } from './world/scene.js'
 import { newMatch, tick, canAct, hold, swing } from '../shared/match.js'
 import { LIMIT, clamp, side } from '../shared/court.js'
-import { projectMatch } from './game.js'
+import { projectMatch, createFlick } from './game.js'
 import { connect } from './online.js'
 import { audio, sound, unlock } from './sound.js'
 
 const clock = () => performance.now()/1000
 const { $ } = ui
 const court = createCourt($('#court'),$('#island'))
-const settings = { level:1,audio:true,motion:!matchMedia('(prefers-reduced-motion:reduce)').matches,best:0 }
-try { Object.assign(settings,JSON.parse(localStorage.getItem('sunset-v1') || '{}')) } catch {}
-function save() {
-  try { localStorage.setItem('sunset-v1',JSON.stringify(settings)) } catch {}
-}
+const settings=loadProfile()
+const save=()=>saveProfile(settings)
 function syncSettings() {
   audio(settings.audio)
   ui.updateMute(settings.audio)
-  ui.setBest(settings.best)
+  panels.updateHome(settings)
+  court.customize(settings.arena,settings.gear)
 }
 syncSettings()
 
-let mode, m, remote, room, offset=0, frozen=null, me=0
-let lastSeq=0, bounced=false, pressed=null
+let mode,m,remote,room,pair,historyTracker,offset=0,frozen=null,me=0
+let lastSeq=0,pressed=null,replayStart=null,rematchStatus=''
+const bounced=new Set()
+const flicks=[createFlick(),createFlick()]
 const keys = new Set()
 const contacts = new Map()
 const aim = [{x:0,depth:1.7},{x:0,depth:1.7}]
@@ -32,9 +36,12 @@ const matchTime = () => (frozen ?? clock())+offset
 
 function reset() {
   lastSeq=0
-  bounced=false
+  bounced.clear()
   pressed=null
+  replayStart=null
+  rematchStatus=''
   frozen=null
+  flicks.forEach(f=>f.release(clock()))
   keys.clear()
   contacts.clear()
   aim.forEach(a=>{a.x=0;a.depth=1.7})
@@ -46,12 +53,20 @@ function home() {
   reset()
   ui.showHome(false)
   court.playing(false)
+  syncSettings()
 }
-function start(which) {
+function start(which,boss=null) {
   mode=which
   reset()
-  if (mode!=='online') m=newMatch(clock(),mode==='cpu'?settings.level:null)
+  if (mode!=='online') {
+    offset=0
+    m=newMatch(clock(),mode==='cpu'?(boss===null?settings.level:1):null,0,{...rules(settings),boss})
+    m.kits=[settings.gear,0]
+  }
+  historyTracker=track(settings,me,mode==='online'?pair:mode==='local'?'local':null)
+  court.customize(m.arena,settings.gear)
   ui.showHome(true)
+  ui.bossLine(m)
   court.playing(true)
 }
 function onlineEvent(data) {
@@ -62,20 +77,27 @@ function onlineEvent(data) {
       break
     case 'state': {
       const first = !m || (m.phase==='over' && data.game.phase!=='over')
+      pair=data.pair
       m=data.game
       me=data.player
       const timeDiff=data.now+Math.min(.04,data.latency)-clock()
       if (first) {offset=timeDiff;start('online')}
       else offset=.8*offset+.2*timeDiff
       if (!canAct(m,me)) pressed=null
+      if (m.phase==='over') finishMatch()
       break
     }
     case 'rematch':
-      ui.end(m,me,mode,data.player===me?'Waiting for your friend…':'Your friend wants a rematch!')
+      rematchStatus=data.player===me?'Waiting for your friend…':'Your friend wants a rematch!'
+      if (replayStart===null) endPanel()
+      break
+    case 'emote':
+      ui.reaction(data.player===me?'You':'Rival',data.index)
+      sound('react')
       break
     case 'unavailable':
       home()
-      ui.multi('Room unavailable. Check the code or create a room.')
+      ui.multi(settings,'Room unavailable. Check the code or create a room.')
       break
     case 'left':
     case 'disconnected':
@@ -86,7 +108,7 @@ function onlineEvent(data) {
 }
 function join(code) {
   ui.waiting(null,home)
-  remote=connect(code?'join':'create',code,onlineEvent)
+  remote=connect(code?'join':'create',code,{id:settings.id,gear:settings.gear,rules:rules(settings)},onlineEvent)
 }
 async function copyInvite(link) {
   const content = link ? location.origin+'/#'+room : room
@@ -118,20 +140,64 @@ function resume() {
   ui.dismiss()
 }
 
+function chooseArena(i) {
+  settings.arena=(i+COURTS.length)%COURTS.length
+  save()
+  ui.dismiss()
+  syncSettings()
+}
+function react(i) {
+  if (mode==='online' && m.phase!=='flight' && EMOTES[i]) remote.send('emote',{index:i})
+}
+function finishMatch() {
+  if (m.seq===lastSeq) return
+  lastSeq=m.seq
+  historyTracker.update(m)
+  if (settings.motion && !ui.showing()) {
+    replayStart=clock()
+    sound('replay')
+  } else showResults()
+}
+function endPanel() {
+  ui.end(m,me,mode,historyTracker,settings,rematchStatus)
+}
+function showResults() {
+  replayStart=null
+  sound(m.winner===me || mode==='local'?'win':'lose')
+  endPanel()
+}
 const actions = {
-  cpu:()=>start('cpu'), local:()=>start('local'), multi:()=>ui.multi(),
+  cpu:()=>start('cpu'), local:()=>start('local'), multi:()=>ui.multi(settings),
+  bosses:()=>panels.bosses(settings), courts:()=>panels.chooseCourt(settings), rules:()=>panels.chooseRules(settings),
+  next:()=>chooseArena(settings.arena+1), prev:()=>chooseArena(settings.arena-1),
+  skip:()=>{if(replayStart!==null)showResults()},
   home, help:ui.help, settings:()=>ui.settings(settings), back:ui.goBack, pause, resume,
   mute:()=>{settings.audio=!settings.audio;syncSettings();save()},
   audio:()=>{actions.mute();ui.settings(settings)},
   motion:()=>{settings.motion=!settings.motion;save();ui.settings(settings)},
   create:()=>join(), code:()=>copyInvite(false), copy:()=>copyInvite(true),
-  replay:()=>remote?remote.send('rematch'):start(mode)
+  replay:()=>remote?remote.send('rematch'):start(mode,m.boss)
 }
 document.addEventListener('click', e=>{
   const btn=e.target.closest('[data-act]')
   if (!btn) return
   const act=btn.dataset.act
-  if (act.startsWith('level')) {
+  const i=Number(act.slice(-1))
+  if (['daily','records','gear'].includes(act)) panels.club(settings,act)
+  else if (act.startsWith('gear') && (settings.unlocked&i)) {
+    settings.gear^=i
+    save()
+    syncSettings()
+    panels.club(settings,'gear')
+  } else if (act.startsWith('emote')) react(i)
+  else if (/^court\d$/.test(act)) chooseArena(i)
+  else if (/^rule\d$/.test(act)) {
+    settings.rule=i
+    save()
+    ui.dismiss()
+    panels.updateHome(settings)
+  } else if (/^boss\d$/.test(act)) start('cpu',i)
+  else if (act.startsWith('level')) {
     settings.level=Number(act.slice(-1))
     save()
     ui.settings(settings)
@@ -152,8 +218,10 @@ function charge(p) {
 function release(p) {
   if (p===me) pressed=null
   if (!m || !canAct(m,p) || frozen!==null) return
-  if (remote) remote.send('release',{seq:m.seq,aim:aim[p]})
-  else swing(m,p,matchTime(),aim[p])
+  const spin=flicks[p].release(clock())
+  const target={...aim[p],spin}
+  if (remote) remote.send('release',{seq:m.seq,aim:target})
+  else swing(m,p,matchTime(),target)
 }
 function keyPlayer(code) {
   if (code==='Space') return me
@@ -161,7 +229,16 @@ function keyPlayer(code) {
 }
 window.addEventListener('keydown',e=>{
   unlock()
+  if (mode==='online' && /^Digit[1-4]$/.test(e.code)) {
+    if (!e.repeat) react(Number(e.key)-1)
+    return
+  }
   if (ui.showing()) return
+  if (replayStart!==null && ['Escape','Space'].includes(e.code)) {
+    e.preventDefault()
+    showResults()
+    return
+  }
   if (e.code==='Escape') { e.preventDefault();pause();return }
   if (!m) return
   if (e.code==='Space') e.preventDefault()
@@ -179,6 +256,7 @@ function point(e,p) {
   const flip = p===1 && mode==='local'
   const cursor = court.aimAt(e.clientX,flip?innerHeight-e.clientY:e.clientY)
   cursor.x*=side(me)
+  flicks[p].push(e.clientX/innerWidth*side(me),clock())
   aim[p]=cursor
 }
 window.addEventListener('pointermove',e=>{
@@ -211,35 +289,39 @@ window.addEventListener('blur',()=>{
   } else pause()
 })
 function move(p,x,y,dt) {
+  if (x) flicks[p].push(aim[p].x*.25,clock())
   aim[p].x=clamp(aim[p].x+x*dt*3.1*side(me),-LIMIT,LIMIT)
   aim[p].depth=clamp(aim[p].depth+y*dt*1.8,1,2.34)
 }
 function effects(now) {
-  const s=m.shot
-  if (s && m.phase==='flight' && now<s.start) return
-  if (m.seq!==lastSeq) {
+  if (m.phase==='over') return finishMatch()
+  if (m.seq!==lastSeq && now>=m.started) {
     lastSeq=m.seq
-    bounced=false
+    historyTracker.update(m)
     if (m.phase==='flight') {
+      const s=latest(m)
       const {p,perfect}=m.lastHit
-      sound(perfect?'perfect':'hit')
-      const at = {x:side(me)*s.from,y:.54,z:3.04*side(p)*side(me)}
-      court.hit(at,perfect)
-      if (perfect && (p===me || mode==='local')) ui.praise()
-      if (m.best>settings.best) {
-        settings.best=m.best
-        ui.setBest(m.best)
-        save()
+      sound(s.super?'super':perfect?'perfect':'hit')
+      court.hit({x:side(me)*s.from,y:.54,z:3.04*side(p)*side(me)},perfect)
+      if (p===me || mode==='local') {
+        if (s.super) ui.praise('Supernova!')
+        else if (perfect) ui.praise('Perfect!')
+        else if (Math.abs(s.spin)>.32) ui.praise('Curve!')
       }
-    } else if (m.phase==='over') {
-      sound(m.winner===me || mode==='local'?'win':'lose')
-      ui.end(m,me,mode)
-    } else if (m.phase==='point') sound(m.winner===me || mode==='local'?'point':'lose')
+    } else {
+      bounced.clear()
+      if (m.phase==='point') {
+        sound(m.winner===me || mode==='local'?'point':'lose')
+        if ((m.score[0]+m.score[1])%2===1) ui.bossLine(m)
+      }
+    }
   }
-  if (!bounced && m.phase==='flight' && now>=s.start+s.duration*s.bounce) {
-    bounced=true
-    sound('bounce')
-    court.bounce(s.x*side(me),s.depth*side(m.turn)*side(me))
+  for (const s of currentShots(m)) {
+    if (!bounced.has(s.id) && m.phase==='flight' && now>=s.start+s.duration*s.bounce) {
+      bounced.add(s.id)
+      sound('bounce')
+      court.bounce(s.x*side(me),s.depth*side(s.receiver)*side(me))
+    }
   }
 }
 let previous=clock()
@@ -254,12 +336,15 @@ function frame() {
     if (mode==='local') move(1,keys.has('KeyD')-keys.has('KeyA'),0,dt)
     if (!remote && frozen===null) tick(m,now)
     // Let players begin holding the next stroke while the opponent is returning.
-    if (canAct(m,m.turn) && (mode==='local' || m.turn===me) && m.press[m.turn]===null) {
+    if (!ui.showing() && canAct(m,m.turn) && (mode==='local' || m.turn===me) && m.press[m.turn]===null) {
       const down = keys.has(m.turn===me?'Space':'KeyW') || [...contacts.values()].includes(m.turn)
       if (down && (m.turn!==me || pressed===null)) charge(m.turn)
     }
-    view=projectMatch(m,me,aim,now,mode==='local',pressed,time)
     effects(now)
+    if (replayStart!==null && time-replayStart>=2.1) showResults()
+    const replay=replayStart===null?false:clamp((time-replayStart)/2.1,.001,1)
+    const display=replay ? m.shot.start+m.shot.duration*replay*1.07 : now
+    view=projectMatch(m,me,aim,display,mode==='local',pressed,time,replay)
     ui.hud(m,mode,me,now,view)
   }
   court.draw(time,dt,view,!settings.motion)

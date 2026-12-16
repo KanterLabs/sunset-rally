@@ -1,5 +1,7 @@
 import * as T from 'three'
-import { paintLandscape } from './landscape.js'
+import { drawArena } from './arenas.js'
+import { createTrail, createFX } from './effects.js'
+import { COURTS } from '../../shared/arcade.js'
 import { makeTable } from './table.js'
 import { flat, mesh, paddle, shadow } from './mesh.js'
 import { clamp, lerp, side, BALL, LIMIT } from '../../shared/court.js'
@@ -12,37 +14,14 @@ const circle = (group, r, width, color, y) => {
   return ring
 }
 
-function createTrail(scene) {
-  const n = 22
-  const geometry = new T.PlaneGeometry(1,1,1,n)
-  const color = []
-  for (let i=0; i<=n; i++) {
-    for (let j=0; j<2; j++) color.push(1,1,1,(1-i/n)**1.3)
-  }
-  geometry.setAttribute('color', new T.Float32BufferAttribute(color,4))
-  const ribbon = mesh(scene, geometry, flat(0xffe488, { transparent:true, vertexColors:true, depthWrite:false, side:T.DoubleSide }))
-  ribbon.frustumCulled = false
-  return (start, tail, width, bend, opacity) => {
-    ribbon.material.opacity = opacity
-    const position = geometry.attributes.position
-    for (let i = 0; i<=n; i++) {
-      const t = i/n
-      const a = start.clone().lerp(tail,t)
-      a.y += bend * 4*t*(1-t)
-      const radius = width * (1-t)
-      position.setXYZ(i*2, a.x, a.y+radius, a.z)
-      position.setXYZ(i*2+1, a.x, a.y-radius, a.z)
-    }
-    position.needsUpdate = true
-  }
-}
-
 export function createCourt(canvas, background) {
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(42,1,.1,55)
   const renderer = new T.WebGLRenderer({canvas, alpha:true, antialias:true, powerPreference:'high-performance'})
   renderer.setClearColor(0,0)
+  let arena=0, gear=0,zoom=1
   const table = makeTable()
+  const top=table.getObjectByName('playing-surface').material
   scene.add(table)
   const sunlight = new T.DirectionalLight(0xffce98,2.18)
   sunlight.position.set(4,6,-1)
@@ -52,7 +31,8 @@ export function createCourt(canvas, background) {
   scene.add(soft)
 
   const bats = [paddle(true),paddle(false)]
-  scene.add(...bats)
+  const gold=[paddle(true,true),paddle(false,true)]
+  scene.add(...bats,...gold)
   const pads = bats.map(()=>shadow(scene,1.37,.75,0,.006,0,.47,0x090e4e))
   const ball = mesh(scene, new T.SphereGeometry(BALL,42,24),new T.ShaderMaterial({
     vertexShader: `varying vec3 n;
@@ -69,6 +49,7 @@ export function createCourt(canvas, background) {
   }))
   const ballShadow = shadow(scene,.42,.42,0,.009,0,.75,0x0c114e)
   const trail = createTrail(scene)
+  const fx=createFX(scene,ball)
   const target = new T.Group()
   scene.add(target)
   const outer = circle(target,.226,.055,0x22204c,.012)
@@ -93,7 +74,7 @@ export function createCourt(canvas, background) {
     compact = ratio < .965
     renderer.setPixelRatio(Math.min(2,devicePixelRatio, Math.sqrt(3500000/(w*h))))
     renderer.setSize(w,h,false)
-    paintLandscape(background,w,h,compact)
+    drawArena(background,w,h,compact,arena)
     setCamera(ease(progress))
   }
   function setCamera(k) {
@@ -105,7 +86,7 @@ export function createCourt(canvas, background) {
     const x = lerp(compact?.49:.66, .5,k)
     const y = lerp(compact?.471:.558, compact?.479:.473,k)
     camera.aspect = ratio
-    camera.fov = Math.atan(.5*h/f)*360/Math.PI
+    camera.fov = Math.atan(.5*h/f/zoom)*360/Math.PI
     camera.position.set(-Math.sin(az)*Math.cos(tilt)*d,Math.sin(tilt)*d,Math.cos(az)*Math.cos(tilt)*d)
     camera.lookAt(0,0,0)
     camera.setViewOffset(w,h,w*(.5-x),h*(.5-y),w,h)
@@ -127,13 +108,23 @@ export function createCourt(canvas, background) {
     const before = progress
     progress = clamp(progress + (active ? 1 : -1) * (reduced ? 1 : dt*1.83),0,1)
     const k = ease(progress)
-    if (progress !== before) setCamera(k)
+    const nextZoom=view?.replay && !reduced ? 1+.103*Math.sin(view.replay*Math.PI) : 1
+    if (progress!==before || zoom!==nextZoom) {
+      zoom=nextZoom
+      setCamera(k)
+    }
+    const dim=!!view?.sudden
+    top.color.setHex(dim ? 0x6455a1 : [0xffffff,0xffbbf6,0x99fff3,0xf297cc,0xc9b4ff,0x95ddd9][arena])
     const t = reduced ? 0 : time
     const sway = Math.sin(t*1.9)
     const menuBat = [v3(-.55,1.17 + sway*.048,2.74),v3(-.18,.86 - sway*.05,-2.92)]
     const menuRot = [[-.23,-.29,.73],[-.18,-1.34,-.92]]
     const pose = view?.pose
-    for (const [i,bat] of bats.entries()) {
+    for (const i of [0,1]) {
+      const gilded=!!((view?.gear[i] ?? (i===0 ? gear : 0))&1)
+      bats[i].visible=!gilded
+      gold[i].visible=gilded
+      const bat=gilded ? gold[i] : bats[i]
       const [rx,ry,rz] = menuRot[i]
       const p = pose?.[i] ?? {x:0,swing:0,power:0}
       const u = p.swing, a = p.power
@@ -142,10 +133,10 @@ export function createCourt(canvas, background) {
       bat.position.copy(menuBat[i]).lerp(v3(px,.54 + u*.16 - a*.07,z),k)
       bat.rotation.set(lerp(rx,-.17 + a*.44-u*.64,k),
         lerp(ry + .038*sway, .17+.69*a-.86*u,k),lerp(rz,.86+.42*a-.57*u,k), 'YXZ')
-      bat.scale.setScalar(lerp(i===0 ? 1.42 : 1.26, .92, k))
+      bat.scale.setScalar(lerp(i===0 ? 1.42 : 1.26, .92*(view?.size ?? 1), k))
       pads[i].position.set(clamp(bat.position.x,-1.56,1.56),.007,
         clamp(bat.position.z,-3.065,3.065))
-      pads[i].scale.setScalar(lerp(1,.72,k))
+      pads[i].scale.setScalar(lerp(1,.72*(view?.size ?? 1),k))
     }
     ball.position.set(-.98,1.89+.075*Math.sin(t*2.35),.34)
     if (view) ball.position.lerp(view.ball,k)
@@ -156,14 +147,19 @@ export function createCourt(canvas, background) {
     ballShadow.scale.setScalar(.48 + .37*ball.position.y)
     ballShadow.material.opacity = .83 - ball.position.y*.2
     if (!view || !before || last.distanceTo(ball.position)>1.25) last.copy(ball.position)
-    if (view) last.lerp(ball.position,1-Math.exp(-dt*7.4))
+    const equipment=view?.hitter ?? gear
+    const fire=!!(view?.perfect || (equipment&2))
+    const rainbow=!!(equipment&4)
+    if (view) last.lerp(ball.position,1-Math.exp(-dt*(fire||rainbow?5:7.4)))
     start.copy(ball.position).add(v3(.22,-.84,1.57)).lerp(last,k)
-    trail(ball.position,start,lerp(.129,.079,k),.145*(1-k), ball.visible ? lerp(.84,view?.moving ? .7 : 0,k) : 0)
+    trail(ball.position,start,lerp(.129,fire||rainbow?.136:.079,k),.145*(1-k),
+      ball.visible ? lerp(.84,view?.moving?.85:0,k) : 0,rainbow,fire,view?.super,t)
+    fx(view,start,t,fire,reduced,camera,arena)
     target.visible = !!view?.target && k>.85
     if (target.visible) {
       const {x,z} = view.target
       target.position.set(x,0,z)
-      inner.material.color.setHex(z < 0 ? 0xffec5c : 0x71fffa)
+      inner.material.color.setHex(view.overcharge ? 0xff4637 : z < 0 ? 0xffec5c : 0x71fffa)
       outer.scale.setScalar(1+ .04*sway)
       dot.scale.setScalar(1 + .13*sway)
     }
@@ -191,6 +187,13 @@ export function createCourt(canvas, background) {
   resize()
   window.addEventListener('resize',resize)
   return { draw, aimAt, hit,
+    customize(id,items) {
+      gear=items
+      canvas.setAttribute('aria-label','3D ping pong at '+COURTS[id])
+      if (id===arena) return
+      arena=id
+      drawArena(background,w,h,compact,arena)
+    },
     playing(value) { active = value; wave = burst = null },
     bounce(x,z){ wave = {x,z,time:frame} }
   }

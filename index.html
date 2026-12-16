@@ -17,12 +17,21 @@
         <nav aria-label="Play">
           <button class="action primary" data-act="cpu"><i data-icon="Play"></i><b>Play vs CPU</b><i data-icon="ChevronRight"></i></button>
           <button class="action" data-act="multi"><i data-icon="Users"></i><b>Multiplayer</b><i data-icon="ChevronRight"></i></button>
+          <div class="extras">
+            <button data-act="bosses"><i data-icon="Crown"></i>Boss Tour</button>
+            <button data-act="rules" aria-label="Match rules"><span id="selected-rule">Classic</span><i data-icon="ChevronDown"></i></button>
+          </div>
         </nav>
       </div>
       <button id="help" data-act="help"><i data-icon="CircleHelp"></i>How to play</button>
-      <div id="best" hidden><i data-icon="Flame"></i>Best rally <span>0</span></div>
+      <div id="venue">
+        <button data-act="prev" aria-label="Previous court"><i data-icon="ChevronLeft"></i></button>
+        <button data-act="courts" aria-label="Choose court"><i data-icon="MapPin"></i><span>Sunset Pier</span></button>
+        <button data-act="next" aria-label="Next court"><i data-icon="ChevronRight"></i></button>
+      </div>
     </main>
     <div class="tools">
+      <button class="round" id="club" data-act="daily" aria-label="Daily challenges, records and gear"><i data-icon="Trophy"></i><span>Daily</span><small>0/3</small></button>
       <button class="round" data-act="mute" aria-label="Mute sound"><i data-icon="Volume2"></i></button>
       <button class="round" id="options" data-act="settings" aria-label="Settings"><i data-icon="Settings"></i></button>
     </div>
@@ -34,6 +43,11 @@
       </header>
       <div id="recap" role="status" hidden></div>
       <div id="feedback" hidden></div>
+      <div id="telemetry"><div id="chain"><span>Combo</span><b></b><b></b><b></b></div>
+        <div id="pace"></div><div id="twist" hidden></div>
+      </div>
+      <div id="finish" hidden><strong>Match point</strong><button data-act="skip">Skip replay <i data-icon="ChevronRight"></i></button></div>
+      <div id="reactions" hidden></div><div id="bubble" hidden role="status"></div>
       <div id="guidance"></div>
       <div id="power"><span></span></div>
     </div>
