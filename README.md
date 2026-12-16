@@ -23,3 +23,5 @@ Run `npm test` for the match rules and physics. Install the Playwright Chromium 
 ## Hosting
 
 The Dockerfile builds a non-root runtime with the bundled client and the WebSocket server. Readiness is at /readyz. The online service stores rooms in one process and has no database. Restarting ends active rooms. Visitors can open this public site without an account. Unlisted room links let anyone who has the code join an available seat.
+
+For a longer two-browser check set `FULL_MATCH=1` when running `npm run test:browser`. This also plays to five points, agrees to a rematch, checks the reset and verifies that the guest can serve first.

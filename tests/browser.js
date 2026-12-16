@@ -83,6 +83,26 @@ try {
   await returnBall(b)
   await Promise.all([p,b].map(client=>waitForText(client,'#rally',/Rally\s+2/)))
   await Promise.all([waitForText(p,'#score2','1'),waitForText(b,'#score1','1')])
+  if (process.env.FULL_MATCH) {
+    // Win the next four points as the guest, then start another match.
+    for (let i=1;i<5;i++) {
+      const server = i===2 || i===3 ? b : p
+      await waitForText(server,'#guidance',/Mouse to aim/)
+      await serve(server)
+      if (server===p) await returnBall(b)
+      await Promise.all([waitForText(p,'#score2',String(i+1)),waitForText(b,'#score1',String(i+1))])
+    }
+    await waitForText(p,'dialog',/Defeat/)
+    await waitForText(b,'dialog',/You win/)
+    await button(p,'replay').click()
+    await waitForText(b,'dialog',/rematch!/)
+    await button(b,'replay').click()
+    await waitForText(b,'#guidance',/Mouse to aim/)
+    await waitForText(p,'#score2','0')
+    await serve(b)
+    await waitForText(p,'#guidance',/charge/)
+    console.log('Full match, rematch, score reset and switched serve passed')
+  }
   await b.close()
   await waitForText(p,'dialog',/Friend left/)
   await p.close()
