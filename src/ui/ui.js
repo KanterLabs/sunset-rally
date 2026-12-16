@@ -68,9 +68,9 @@ export function settings(s) {
 }
 export function help() {
   const row = (sym, text) => '<div class="step">'+icon(sym)+'<p>'+text+'</p></div>'
-  panel('How to play',row('Target',touch?'Drag to aim the yellow target. Your paddle tracks the ball.':'Move your mouse to aim on the far side. Your paddle tracks the ball.')+
+  panel('How to play',row('Target',(touch?'Drag to aim on the far side.':'Move your mouse to aim on the far side.')+' Lines count. A red X means you’ll miss the table or hit the net.')+
     row('Keyboard',touch?'Hold your finger down to charge. Lift to serve.':'Hold <kbd>Space</kbd> to charge your shot. Release to serve.')+
-    row('Timer','Release as the ball reaches your paddle. Time it just right for a perfect shot.')+
+    row('Timer','Your paddle tracks the ball. Release at contact for a perfect shot. Timing gets tighter as the rally builds.')+
     row('Wind','Flick sideways as you release for spin. Hold too long and your aim starts drifting.')+
     row('Flame','Three perfect returns in a row unleash a Supernova smash. Watch the gold ring in multiball.')+
     row('Trophy','First to <strong>'+GOAL+'</strong> points wins. Serve switches every two points.'))
@@ -135,6 +135,7 @@ export function end(game,me,mode,track,profile,status='') {
   const score=game.score[me]+' <em>–</em> '+game.score[1-me]
   const awards=track.awards.map(a=>'<small>'+a+'</small>').join('')
   panel(title,'<div class="result">'+score+'</div>'+
+    (game.shot?.fault?'<p class="series">Last shot · '+game.shot.fault+'</p>':'')+
     '<p class="result-data">Best rally <strong>'+game.best+'</strong> · Top shot <strong>'+game.stats[me].fastest+' km/h</strong></p>'+
     (duel?'<div class="series">'+(mode==='local'?'P1 · ':'')+series(duel)+'</div>':'')+
     (mode==='online'?'<div class="emotes">'+emotes()+'</div><span id="end-emoji" role="status"></span>':'')+
@@ -159,13 +160,16 @@ function guide(value) {
   el.innerHTML = value
   el.dataset.value = value
 }
+const tips={Wide:'Aim inside the lines',Long:'Aim shorter',Net:'Aim deeper'}
 export function hud(m, mode, me, now, view) {
   const local = mode==='local'
   const own = m.turn===me || local
   const serving = m.phase==='serve'
   const onTime = own && cue(m,now)
   const error = m.miss?.reason
-  const waiting = !own || m.miss
+  const fault=m.shot?.fault
+  const risk=view.target?.fault
+  const waiting = !own || m.miss || fault
   const player = local ? 'P'+(m.turn+1)+' · ':''
   const opponent = BOSSES[m.boss]?.name ?? (mode==='cpu'?'CPU':'Rival')
   const power = view.pose[m.turn===me ? 0:1].power
@@ -178,10 +182,11 @@ export function hud(m, mode, me, now, view) {
   text('#rally',m.rally>=2?'Rally  '+m.rally:'First to '+GOAL)
   $('#rally').classList.toggle('hot',m.rally>=5)
   $('#recap').hidden = m.phase!=='point'
-  $('#feedback').hidden = ending || clock()>messageUntil
+  $('#feedback').hidden = ending || !!fault || clock()>messageUntil
   $('#bubble').hidden=clock()>=bubbleUntil || !!view.replay
   $('#reactions').hidden=mode!=='online' || !['point','serve'].includes(m.phase)
   $('#finish').hidden=!view.replay
+  if (view.replay) text('#finish strong',fault?'Match point · '+fault:'Match point')
   $('#telemetry').hidden=!!view.replay
   document.body.classList.toggle('cinema',!!view.replay)
   document.body.classList.toggle('sudden',sudden(m) || (ending && m.score.includes(4) && m.phase==='over'))
@@ -195,24 +200,28 @@ export function hud(m, mode, me, now, view) {
   $('#twist').hidden=!(note||sudden(m))
   text('#twist',sudden(m)?'Sudden death':note)
   $('#power').hidden = ending || Boolean(waiting)
-  $('#guidance').hidden = ending
+  $('#guidance').hidden = ending && !(fault && m.phase==='point')
+  $('#guidance').classList.toggle('now',onTime)
+  $('#guidance').classList.toggle('warning',!!risk)
   if (ending) {
     const label = local?'P'+(m.winner+1)+' scores!':m.winner===me?'Your point!':error
-    text('#recap',label)
+    text('#recap',fault?fault+'!':label)
+    if (fault) guide(local || m.winner===me ? label : opponent+' scores!')
     return
   }
   $('#power span').style.transform = 'scaleX('+power+')'
   $('#power').classList.toggle('full',power>=.99)
   $('#power').classList.toggle('overheated',view.overcharge)
-  $('#guidance').classList.toggle('now',onTime)
-  if (error) guide(player+error)
+  if (fault) guide(fault+'!')
+  else if (error) guide(player+error)
   else if (!own) guide(opponent+(serving?' to serve':' to return'))
+  else if (risk) guide(player+risk+' · '+tips[risk]+(onTime?' now!':''))
   else if (onTime) guide(player+(power?'Release!':(touch?'Tap!':'Tap '+key)))
   else if (view.overcharge) guide(player+'Overcharged! Release now')
   else if (power && serving) guide(player+'Release to serve')
   else if (power) guide(player+'Release at contact')
   else {
-    const aim = touch?'Drag to aim':local && m.turn===1?'A/D to aim':'Mouse to aim'
+    const aim = touch?'Drag to aim':local && m.turn===1?'A/D to aim, Q/E for depth':'Mouse to aim'
     const help = touch?'Hold to charge':'Hold '+key+' to charge'
     guide(player+(serving ? aim+' · ':'') + help)
   }

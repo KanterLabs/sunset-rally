@@ -1,4 +1,4 @@
-import { clamp, LIMIT } from './court.js'
+import { AIM_WIDTH, AIM_DEPTH, clamp } from './court.js'
 
 export const COURTS = ['Sunset Pier','Tokyo Rooftop','Azure Yacht','Lava Summit','Orbit Station','Rainy Street']
 export const RULES = [
@@ -17,9 +17,9 @@ export const BOSSES = [
 export const EMOTES = ['Nice shot!', 'Wow!', 'So close!', 'Good game!']
 export const CHARGE = .78
 export const HOT = 1.02
-export const EARLY = .205
-export const LATE = .135
-export const PERFECT = .065
+export const EARLY = .17
+export const LATE = .112
+export const PERFECT = .05
 export const COMBO = 3
 
 export function rules(options = {}) {
@@ -28,7 +28,8 @@ export function rules(options = {}) {
 }
 export const kit = x => Number.isInteger(x) && x>=0 && x<8 ? x : 0
 export const size = m => m.rule>=2 ? Math.max(.48,1-.054*m.rally) : 1
-export const windowScale = m => .46+.54*size(m)
+export const windowScale = m => (.46+.54*size(m)) *
+  (m.cpu===0 ? 1.2 : 1-clamp((m.rally-3)*.018,0,.18))
 export const sudden = m => m.score[0]===4 && m.score[1]===4
 export const currentShots = m => m.shot ? [m.shot,...m.extra] : []
 export const latest = m => currentShots(m).find(s=>s.id===m.lastHit?.id)
@@ -42,8 +43,8 @@ export function landing(aim, held) {
   const age = Math.max(0,held-HOT)
   const drift = Math.min(1,age*2.3)
   return {
-    x:clamp(x+drift*Math.sin(age*13)*.73,-LIMIT,LIMIT),
-    depth:clamp(z+drift*Math.cos(age*9)*.54,1,2.34),
+    x:clamp(x+drift*Math.sin(age*13)*.73,-AIM_WIDTH,AIM_WIDTH),
+    depth:clamp(z+drift*Math.cos(age*9)*.54,0,AIM_DEPTH),
   }
 }
 
@@ -66,17 +67,22 @@ function bossAim(id, count) {
 export function planCpu(m, now) {
   const s=m.shot, difficulty=m.cpu, n=m.stats[1].hits
   const reach=Math.abs(s.endX-m.lastX[1])/3.6
-  const pressure=.16*s.power+.16*reach+(s.perfect?.12:0)+Math.min(.2,m.rally*.025)
+  // Stretching the CPU or hitting the lines is worth the risk. Soft shots
+  // down the middle give Normal and Hard an easy attacking opportunity.
+  const placement=clamp((Math.abs(s.x)-1.28)*.19,0,.12)+clamp((s.depth-2.4)*.1,0,.09)
+  const pressure=.16*s.power+.16*reach+placement+(s.perfect?.12:0)+Math.min(.2,m.rally*.025)
     +Math.abs(s.spin)*.075+(s.super?.23:0)+(1-size(m))*.14
-  const defense=m.boss===null ? [.03,.19,.325][difficulty] : [.12,.17,.2,.24,.28][m.boss]
+  const defense=m.boss===null ? [.03,.26,.39][difficulty] : [.16,.21,.25,.29,.34][m.boss]
   const miss=(m.rally>1 || s.power>.66) && Math.random()<clamp(pressure-defense,.02,.64)
-  const spread=[.138,.097,.069][difficulty]*windowScale(m)
+  const spread=[.118,.079,.047][difficulty]*windowScale(m)
   const delay=miss?.34:(Math.random()*2-1)*spread
-  const power=m.boss===null ? [.22,.43,.68][difficulty]+.31*Math.random() :
+  const attack=difficulty>0 && Math.abs(s.x)<.8 && s.depth<2.4
+  const power=m.boss===null ? Math.min(1,[.22,.5,.73][difficulty]+.3*Math.random()+(attack?.24:0)) :
     [.87,n%2?.88:.26,1,.59,n%2?.99:.38][m.boss]
   return {
     hold:Math.max(now,s.end+delay-power*CHARGE),
     release:s.end+delay,
-    aim:bossAim(m.boss,n) ?? {x:(Math.random()-.5)*[1.7,2.8,3.38][difficulty],depth:1.1+Math.random()*1.18}
+    aim:bossAim(m.boss,n) ?? {x:(Math.random()-.5)*[1.7,3.1,3.65][difficulty],
+      depth:attack ? 2.55+Math.random()*.6 : .95+Math.random()*1.6}
   }
 }

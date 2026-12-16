@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { HALF_LENGTH as L, HALF_WIDTH as W, FLOOR } from '../../shared/court.js'
+import { HALF_LENGTH as L, HALF_WIDTH as W, FLOOR, NET_TOP } from '../../shared/court.js'
 import { mesh, box, texture, surface, flat, lit, shadow } from './mesh.js'
 import { gradient, glow, poly } from './paint.js'
 
@@ -28,7 +28,7 @@ function paintTable(g, w, h) {
 }
 
 function makeNet(parent, frame) {
-  const width = W * 2 + .35, height = .376
+  const width = W * 2 + .35, height = NET_TOP-.03
   const map = texture(1024,100, (g,w,h) => {
     g.fillStyle = '#141a40'
     for (let i = 0; i < w; i+=9) g.fillRect(i,0,2.1,h)

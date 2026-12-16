@@ -7,8 +7,8 @@ import { latest, rules, COURTS, EMOTES, currentShots } from '../shared/arcade.js
 import * as ui from './ui/ui.js'
 import { createCourt } from './world/scene.js'
 import { newMatch, tick, canAct, hold, swing } from '../shared/match.js'
-import { LIMIT, clamp, side } from '../shared/court.js'
-import { projectMatch, createFlick } from './game.js'
+import { AIM_DEPTH, AIM_WIDTH, clamp, side } from '../shared/court.js'
+import { projectMatch, createFlick, touchAim } from './game.js'
 import { connect } from './online.js'
 import { audio, sound, unlock } from './sound.js'
 
@@ -253,31 +253,33 @@ window.addEventListener('keyup',e=>{
   if (player!==undefined) release(player)
 })
 function point(e,p) {
-  const flip = p===1 && mode==='local'
-  const cursor = court.aimAt(e.clientX,flip?innerHeight-e.clientY:e.clientY)
+  const pad=contacts.get(e.pointerId)?.pad
+  const cursor = pad ? touchAim(e.clientX/innerWidth,e.clientY/innerHeight,p===1 && mode==='local')
+    : court.aimAt(e.clientX,e.clientY)
   cursor.x*=side(me)
   flicks[p].push(e.clientX/innerWidth*side(me),clock())
   aim[p]=cursor
 }
 window.addEventListener('pointermove',e=>{
-  if (!m || ui.showing()) return
+  if (!m || ui.showing() || e.target.closest?.('button')) return
   if (e.pointerType==='mouse') point(e,me)
-  else if (contacts.has(e.pointerId)) point(e,contacts.get(e.pointerId))
+  else if (contacts.has(e.pointerId)) point(e,contacts.get(e.pointerId).p)
 })
 window.addEventListener('pointerdown',e=>{
   unlock()
   if (!m || ui.showing() || e.target!==$('#court') || e.button!==0) return
   const p=mode==='local' && e.pointerType!=='mouse' && e.clientY<innerHeight/2?1:me
+  const pad=e.pointerType!=='mouse' && (mode==='local' || e.clientY>=innerHeight/2)
+  contacts.set(e.pointerId,{p,pad})
   point(e,p)
-  contacts.set(e.pointerId,p)
   $('#court').setPointerCapture(e.pointerId)
   charge(p)
 })
 function lift(e) {
   if (!contacts.has(e.pointerId)) return
-  const p=contacts.get(e.pointerId)
-  contacts.delete(e.pointerId)
+  const {p}=contacts.get(e.pointerId)
   if (!ui.showing()) point(e,p)
+  contacts.delete(e.pointerId)
   release(p)
 }
 window.addEventListener('pointerup',lift)
@@ -290,8 +292,8 @@ window.addEventListener('blur',()=>{
 })
 function move(p,x,y,dt) {
   if (x) flicks[p].push(aim[p].x*.25,clock())
-  aim[p].x=clamp(aim[p].x+x*dt*3.1*side(me),-LIMIT,LIMIT)
-  aim[p].depth=clamp(aim[p].depth+y*dt*1.8,1,2.34)
+  aim[p].x=clamp(aim[p].x+x*dt*3.3*side(me),-AIM_WIDTH,AIM_WIDTH)
+  aim[p].depth=clamp(aim[p].depth+y*dt*2.65,0,AIM_DEPTH)
 }
 function effects(now) {
   if (m.phase==='over') return finishMatch()
@@ -302,8 +304,8 @@ function effects(now) {
       const s=latest(m)
       const {p,perfect}=m.lastHit
       sound(s.super?'super':perfect?'perfect':'hit')
-      court.hit({x:side(me)*s.from,y:.54,z:3.04*side(p)*side(me)},perfect)
-      if (p===me || mode==='local') {
+      court.hit({x:side(me)*s.from,y:.54,z:s.fromZ*side(p)*side(me)},perfect)
+      if (!s.fault && (p===me || mode==='local')) {
         if (s.super) ui.praise('Supernova!')
         else if (perfect) ui.praise('Perfect!')
         else if (Math.abs(s.spin)>.32) ui.praise('Curve!')
@@ -317,7 +319,7 @@ function effects(now) {
     }
   }
   for (const s of currentShots(m)) {
-    if (!bounced.has(s.id) && m.phase==='flight' && now>=s.start+s.duration*s.bounce) {
+    if (!s.fault && !bounced.has(s.id) && m.phase==='flight' && now>=s.start+s.duration*s.bounce) {
       bounced.add(s.id)
       sound('bounce')
       court.bounce(s.x*side(me),s.depth*side(s.receiver)*side(me))
@@ -333,11 +335,11 @@ function frame() {
   if (m) {
     const now=matchTime()
     move(me,keys.has('ArrowRight')-keys.has('ArrowLeft'),keys.has('ArrowUp')-keys.has('ArrowDown'),dt)
-    if (mode==='local') move(1,keys.has('KeyD')-keys.has('KeyA'),0,dt)
+    if (mode==='local') move(1,keys.has('KeyD')-keys.has('KeyA'),keys.has('KeyE')-keys.has('KeyQ'),dt)
     if (!remote && frozen===null) tick(m,now)
     // Let players begin holding the next stroke while the opponent is returning.
     if (!ui.showing() && canAct(m,m.turn) && (mode==='local' || m.turn===me) && m.press[m.turn]===null) {
-      const down = keys.has(m.turn===me?'Space':'KeyW') || [...contacts.values()].includes(m.turn)
+      const down = keys.has(m.turn===me?'Space':'KeyW') || [...contacts.values()].some(c=>c.p===m.turn)
       if (down && (m.turn!==me || pressed===null)) charge(m.turn)
     }
     effects(now)

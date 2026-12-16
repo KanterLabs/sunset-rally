@@ -4,11 +4,13 @@ A 3D table tennis game for a solo player, two people on one device, or two brows
 
 ## Play
 
-Choose **Play vs CPU** to start. Use the mouse to aim the yellow marker. Hold **Space** to charge and release to serve. On the return, release when the ball reaches your paddle. Clean timing gives the shot a speed bonus. The first player to five wins and the serve changes every two points.
+Choose **Play vs CPU** to start. Use the mouse or arrow keys to aim the yellow marker. Hold **Space** to charge and release to serve. On the return, release when the ball reaches your paddle. Clean timing gives the shot a speed bonus. The first player to five wins and the serve changes every two points.
 
-- A click or touchscreen press works like Space. Drag to aim and lift to swing.
+- The marker shows where your shot will land. The white lines count. A red X warns of a wide, long or net shot. Release there and your opponent wins the point, even on a serve. A softer shot can clear the net on a short target.
+- Aim for opposite corners to make the CPU reach. Normal and Hard punish shots down the middle with deeper, faster returns. The timing window shrinks during long rallies. Easy keeps a wider window.
+- A click or touchscreen press works like Space. Drag to aim and lift to swing. On a phone you can also start your drag on the lower half to keep the target in view.
 - For two devices, choose **Multiplayer → Create room**. Send the link or six-character code to your friend. Both players see their own paddle in red at the near end.
-- For one device, select **Same device**. The near player uses the mouse and Space. The far player aims with A and D, holds W to charge and releases W to swing. On touchscreens each player uses their own half.
+- For one device, select **Same device**. The near player uses the mouse and Space. The far player aims with A and D, uses Q for shorter shots and E for deeper shots, holds W to charge and releases W to swing. On touchscreens each player uses their own half.
 - Escape pauses offline play. Online play keeps running while the leave prompt is open.
 - Difficulty and your best rally are saved in the current browser.
 
@@ -37,4 +39,4 @@ Run `npm test` for the match rules and physics. Install the Playwright Chromium 
 
 The Dockerfile builds a non-root runtime with the bundled client and the WebSocket server. Readiness is at /readyz. The online service stores rooms in one process and has no database. Restarting ends active rooms. Visitors can open this public site without an account. Unlisted room links let anyone who has the code join an available seat.
 
-For a longer two-browser check set `FULL_MATCH=1` when running `npm run test:browser`. This also plays to five points, agrees to a rematch, checks the reset and verifies that the guest can serve first.
+For a longer two-browser check set `FULL_MATCH=1` when running `npm run test:browser`. This also plays to five points, agrees to a rematch, checks the reset and verifies a guest serve, net fault and long shot with mirrored scores.

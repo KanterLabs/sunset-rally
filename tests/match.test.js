@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {newMatch, swing, tick, charge, hold, ballAt, CHARGE, EARLY, LATE, PERFECT} from '../shared/match.js'
-import {BALL, CONTACT, GOAL, LIMIT} from '../shared/court.js'
+import {BALL, CONTACT, GOAL, AIM_DEPTH, AIM_WIDTH} from '../shared/court.js'
 import {projectMatch} from '../src/game.js'
 
 const close = (a,b)=>assert.ok(Math.abs(a-b)<.000001,a+' versus '+b)
@@ -24,7 +24,7 @@ test('only the server can serve and power scales with the length of the hold',()
   assert(serve(.5).shot.duration<serve(.1).shot.duration)
 })
 
-test('every shot clears the net, bounces at the mouse target and reaches the other bat',()=>{
+test('a legal drive clears the net, bounces at the mouse target and reaches the other bat',()=>{
   for (const depth of [1,1.3,1.9,2.34]) for (const power of [0,.55,1]) {
     const m = serve(power,{x:1.34,depth})
     const {start,duration,bounce,end}=m.shot
@@ -42,13 +42,15 @@ test('every shot clears the net, bounces at the mouse target and reaches the oth
   }
 })
 
-test('perfect timing is rewarded and invalid targets cannot break the rally',()=>{
-  const m = serve(1,{x:5,depth:-4})
-  assert.equal(m.shot.x,LIMIT)
-  assert.equal(m.shot.depth,1)
+test('extreme coordinates stay bounded while missing coordinates fall back to center',()=>{
+  const extreme=serve(1,{x:1e20,depth:1e20})
+  assert.equal(extreme.shot.x,AIM_WIDTH)
+  assert.equal(extreme.shot.depth,AIM_DEPTH)
+  assert(extreme.shot.fault)
+  const m=serve()
   for (let i=0;i<45;i++) {
     const p=m.turn
-    assert(hold(m,p,m.shot.start+.01))
+    assert(hold(m,p,m.shot.end-.55))
     assert(swing(m,p,m.shot.end+PERFECT/2,{x:NaN,depth:null}))
     assert(m.shot.perfect)
     assert.equal(m.shot.x,0)
@@ -94,7 +96,7 @@ test('the CPU serves, returns and can be beaten by a human',t=>{
     const now=i/50
     if(m.turn===0) {
       hold(m,0,now)
-      if(m.phase==='serve' || (m.phase==='flight' && m.shot.end<=now)) swing(m,0,now,{x:m.rally%4>1?LIMIT:-LIMIT,depth:1.43})
+      if(m.phase==='serve' || (m.phase==='flight' && m.shot.end<=now)) swing(m,0,now,{x:m.rally%4>1?1.7:-1.7,depth:1.43})
     }
     tick(m,now)
   }

@@ -3,8 +3,8 @@ import { drawArena } from './arenas.js'
 import { createTrail, createFX } from './effects.js'
 import { COURTS } from '../../shared/arcade.js'
 import { makeTable } from './table.js'
-import { flat, mesh, paddle, shadow } from './mesh.js'
-import { clamp, lerp, side, BALL, LIMIT } from '../../shared/court.js'
+import { flat, mesh, paddle, shadow, texture } from './mesh.js'
+import { clamp, lerp, side, BALL, CONTACT, HALF_LENGTH, HALF_WIDTH, AIM_WIDTH, AIM_DEPTH } from '../../shared/court.js'
 
 const v3 = (x,y,z) => new T.Vector3(x,y,z)
 const ease = t => t*t*(3-2*t)
@@ -17,6 +17,7 @@ const circle = (group, r, width, color, y) => {
 export function createCourt(canvas, background) {
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(42,1,.1,55)
+  const playCamera = camera.clone()
   const renderer = new T.WebGLRenderer({canvas, alpha:true, antialias:true, powerPreference:'high-performance'})
   renderer.setClearColor(0,0)
   let arena=0, gear=0,zoom=1
@@ -55,6 +56,32 @@ export function createCourt(canvas, background) {
   const outer = circle(target,.226,.055,0x22204c,.012)
   const inner = circle(target,.214,.031,0xffee55,.014)
   const dot = circle(target,.059,.059,0xfff7bc,.014)
+  // Keep the marker legible even when aiming through the net or a paddle.
+  target.children.forEach((part,i)=>{
+    Object.assign(part.material,{transparent:true,depthTest:false,depthWrite:false})
+    part.renderOrder=6+i
+  })
+  const cross = new T.Sprite(new T.SpriteMaterial({
+    depthTest:false,depthWrite:false,map:texture(128,128,g=>{
+      g.beginPath()
+      g.arc(64,64,54,0,2*Math.PI)
+      g.lineWidth=14
+      g.strokeStyle='#27112f'
+      g.stroke()
+      g.fillStyle='#ff314a'
+      g.fill()
+      g.lineCap='round'
+      g.lineWidth=15
+      g.strokeStyle='#fff4d8'
+      g.beginPath()
+      g.moveTo(42,42); g.lineTo(86,86)
+      g.moveTo(86,42); g.lineTo(42,86)
+      g.stroke()
+    })
+  }))
+  cross.renderOrder=9
+  cross.scale.setScalar(.42)
+  scene.add(cross)
   const ripple = circle(scene,.23,.025,0xfff4bf,.016)
   ripple.material.transparent = true
   const sparks = Array.from({length: 12}, () => {
@@ -75,9 +102,12 @@ export function createCourt(canvas, background) {
     renderer.setPixelRatio(Math.min(2,devicePixelRatio, Math.sqrt(3500000/(w*h))))
     renderer.setSize(w,h,false)
     drawArena(background,w,h,compact,arena)
+    // Aim against the settled playing view even during the menu fly-in.
+    setCamera(1,1)
+    playCamera.copy(camera)
     setCamera(ease(progress))
   }
-  function setCamera(k) {
+  function setCamera(k,magnification=zoom) {
     const tilt = lerp(compact ? .46 : .382, compact ? .74 : .56, k)
     const az = lerp(.896,0,k)
     const d = lerp(11,8.8,k)
@@ -86,19 +116,18 @@ export function createCourt(canvas, background) {
     const x = lerp(compact?.49:.66, .5,k)
     const y = lerp(compact?.471:.558, compact?.479:.473,k)
     camera.aspect = ratio
-    camera.fov = Math.atan(.5*h/f/zoom)*360/Math.PI
+    camera.fov = Math.atan(.5*h/f/magnification)*360/Math.PI
     camera.position.set(-Math.sin(az)*Math.cos(tilt)*d,Math.sin(tilt)*d,Math.cos(az)*Math.cos(tilt)*d)
     camera.lookAt(0,0,0)
     camera.setViewOffset(w,h,w*(.5-x),h*(.5-y),w,h)
     camera.updateMatrixWorld()
   }
   function aimAt(x,y) {
-    // Constrain the cursor to the far half, even when it is over the horizon.
-    const near = v3(0,0,-1).project(camera)
-    const far = v3(0,0,-2.34).project(camera)
-    ray.setFromCamera(new T.Vector2(x/w*2-1,clamp(1-y/h*2,near.y,far.y)),camera)
+    const near = v3(0,0,0).project(playCamera)
+    const far = v3(0,0,-AIM_DEPTH).project(playCamera)
+    ray.setFromCamera(new T.Vector2(x/w*2-1,clamp(1-y/h*2,near.y,far.y)),playCamera)
     const at = ray.ray.intersectPlane(courtPlane,v3())
-    return { x:clamp(at.x,-LIMIT,LIMIT), depth:clamp(-at.z,1,2.34) }
+    return {x:clamp(at.x,-AIM_WIDTH,AIM_WIDTH),depth:clamp(-at.z,0,AIM_DEPTH)}
   }
   function hit(point,perfect) {
     burst = {at:v3(point.x,point.y,point.z), time:frame, perfect}
@@ -128,7 +157,7 @@ export function createCourt(canvas, background) {
       const [rx,ry,rz] = menuRot[i]
       const p = pose?.[i] ?? {x:0,swing:0,power:0}
       const u = p.swing, a = p.power
-      const z = (3.25 + .23*a - u*.41) * side(i)
+      const z = ((p.z ?? CONTACT) + .19 + .23*a - u*.41) * side(i)
       const px = p.x + .18 + a*.32 - u*.2
       bat.position.copy(menuBat[i]).lerp(v3(px,.54 + u*.16 - a*.07,z),k)
       bat.rotation.set(lerp(rx,-.17 + a*.44-u*.64,k),
@@ -142,7 +171,7 @@ export function createCourt(canvas, background) {
     if (view) ball.position.lerp(view.ball,k)
     ball.scale.setScalar(lerp(1.58,1,k))
     ball.visible = !view?.hideBall
-    ballShadow.visible = ball.visible && Math.abs(ball.position.z) < 3.36
+    ballShadow.visible = ball.visible && Math.abs(ball.position.z)<=HALF_LENGTH && Math.abs(ball.position.x)<=HALF_WIDTH
     ballShadow.position.set(ball.position.x,.008,ball.position.z)
     ballShadow.scale.setScalar(.48 + .37*ball.position.y)
     ballShadow.material.opacity = .83 - ball.position.y*.2
@@ -155,11 +184,13 @@ export function createCourt(canvas, background) {
     trail(ball.position,start,lerp(.129,fire||rainbow?.136:.079,k),.145*(1-k),
       ball.visible ? lerp(.84,view?.moving?.85:0,k) : 0,rainbow,fire,view?.super,t)
     fx(view,start,t,fire,reduced,camera,arena)
-    target.visible = !!view?.target && k>.85
+    cross.visible=!!view?.target?.fault && k>.85
+    if (cross.visible) cross.position.set(view.target.x,.015,view.target.z)
+    target.visible = !!view?.target && !cross.visible && k>.85
     if (target.visible) {
       const {x,z} = view.target
       target.position.set(x,0,z)
-      inner.material.color.setHex(view.overcharge ? 0xff4637 : z < 0 ? 0xffec5c : 0x71fffa)
+      inner.material.color.setHex(view.overcharge ? 0xff9337 : z < 0 ? 0xffec5c : 0x71fffa)
       outer.scale.setScalar(1+ .04*sway)
       dot.scale.setScalar(1 + .13*sway)
     }
