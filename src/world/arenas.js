@@ -200,12 +200,14 @@ function orbit(g,w,rand) {
 }
 
 export function drawArena(canvas,w,h,compact,id) {
-  if (!id) return paintLandscape(canvas,w,h,compact)
-  const g=canvas.getContext('2d'),rand=randomSource(418+id)
-  canvas.width=Math.round(w*Math.min(devicePixelRatio,2))
-  canvas.height=Math.round(h*Math.min(devicePixelRatio,2))
+  const ratio=Math.min(2,devicePixelRatio,Math.sqrt(3500000/(w*h)))
+  canvas.width=Math.round(w*ratio)
+  canvas.height=Math.round(h*ratio)
+  const g=canvas.getContext('2d')
   const scale=canvas.height/1000,width=canvas.width/scale
   g.scale(scale,scale)
+  if (!id) return paintLandscape(g,width,compact)
+  const rand=randomSource(418+id)
   if (id===1 || id===5) city(g,width,id===5,rand)
   else if (id===2) yacht(g,width,rand)
   else if (id===3) lava(g,width,rand)

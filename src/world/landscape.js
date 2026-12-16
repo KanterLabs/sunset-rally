@@ -123,13 +123,8 @@ function boat(g, x, y, size) {
 const near = ['#221335', '#291643', '#331846', '#a237606b']
 const far = ['#462054', '#4d2257', '#502252', '#ff6b7957']
 
-export function paintLandscape(canvas, w, h, compact) {
-  const g = canvas.getContext('2d')
+export function paintLandscape(g, width, compact) {
   const rand = randomSource(253)
-  canvas.width = Math.round(w * Math.min(devicePixelRatio, 2))
-  canvas.height = Math.round(h * Math.min(devicePixelRatio, 2))
-  const scale = canvas.height / 1000, width = canvas.width / scale
-  g.scale(scale, scale)
   const sun = width * (compact ? .77 : .707)
   const horizon = compact ? 349 : 420
   const deck = compact ? 515 : 565

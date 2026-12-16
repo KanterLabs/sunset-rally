@@ -6,10 +6,11 @@
   "scripts": {
     "dev": "vite",
     "start": "node server/start.js",
-    "build": "vite build",
+    "build": "vite build && node server/compress.js",
     "preview": "vite preview",
     "test": "node --test tests/*.test.js",
-    "test:browser": "node tests/browser.js"
+    "test:browser": "node tests/browser.js",
+    "test:startup": "node tests/startup.js"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.3.1",

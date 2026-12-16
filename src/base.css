@@ -9,7 +9,7 @@
   font-family:Barlow,sans-serif;
   font-weight:600;
   color:var(--cream);
-  background:#773667;
+  background:linear-gradient(#7645a9,#ff9972 41%,#773667 54%,#231335) fixed;
   -webkit-font-smoothing:antialiased;
   user-select:none;
   -webkit-user-select:none;
@@ -43,7 +43,7 @@ svg {flex-shrink:0;stroke-width:2.6}
   transform:translate(-50%,-50%);font-size:var(--size);
 }
 h1 {margin:0 0 .058em;font-size:inherit}
-.logo {display:block;width:100%;filter:drop-shadow(0 .013em .008em #400d3452)}
+.logo {display:block;width:100%;height:auto;filter:drop-shadow(0 .013em .008em #400d3452)}
 nav {display:flex;flex-direction:column;width:81%;margin:auto;gap:.044em}
 .action {
   display:flex;align-items:center;gap:.58em;

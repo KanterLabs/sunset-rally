@@ -1,11 +1,8 @@
-import './base.css'
-import './ui/game.css'
-import './ui/arcade.css'
 import * as panels from './ui/arcade.js'
 import { loadProfile, saveProfile, track } from './profile.js'
 import { latest, rules, COURTS, EMOTES, currentShots } from '../shared/arcade.js'
 import * as ui from './ui/ui.js'
-import { createCourt } from './world/scene.js'
+import { drawArena } from './world/arenas.js'
 import { newMatch, tick, canAct, hold, swing } from '../shared/match.js'
 import { AIM_DEPTH, AIM_WIDTH, clamp, side } from '../shared/court.js'
 import { projectMatch, createFlick, touchAim } from './game.js'
@@ -14,16 +11,33 @@ import { audio, sound, unlock } from './sound.js'
 
 const clock = () => performance.now()/1000
 const { $ } = ui
-const court = createCourt($('#court'),$('#island'))
 const settings=loadProfile()
 const save=()=>saveProfile(settings)
+let court,arena,pendingPlay,loadError
+let resizeFrame
+function backdrop() {
+  drawArena($('#island'),innerWidth,innerHeight,innerWidth/innerHeight<.965,arena)
+}
+function customize(id) {
+  if (arena!==id) {
+    arena=id
+    backdrop()
+  }
+  court?.customize(id,settings.gear)
+}
+window.addEventListener('resize',()=>{
+  cancelAnimationFrame(resizeFrame)
+  resizeFrame=requestAnimationFrame(()=>{
+    backdrop()
+    court?.resize()
+  })
+})
 function syncSettings() {
   audio(settings.audio)
   ui.updateMute(settings.audio)
   panels.updateHome(settings)
-  court.customize(settings.arena,settings.gear)
+  customize(settings.arena)
 }
-syncSettings()
 
 let mode,m,remote,room,pair,historyTracker,offset=0,frozen=null,me=0
 let lastSeq=0,pressed=null,replayStart=null,rematchStatus=''
@@ -55,7 +69,17 @@ function home() {
   court.playing(false)
   syncSettings()
 }
+function waitForCourt(play,onCancel) {
+  if (loadError) return ui.courtError()
+  pendingPlay=play
+  ui.panel('Loading court','<div class="spinner"></div>',()=>{
+    pendingPlay=null
+    onCancel?.()
+    ui.dismiss()
+  })
+}
 function start(which,boss=null) {
+  if (!court) return waitForCourt(()=>start(which,boss))
   mode=which
   reset()
   if (mode!=='online') {
@@ -64,7 +88,7 @@ function start(which,boss=null) {
     m.kits=[settings.gear,0]
   }
   historyTracker=track(settings,me,mode==='online'?pair:mode==='local'?'local':null)
-  court.customize(m.arena,settings.gear)
+  customize(m.arena)
   ui.showHome(true)
   ui.bossLine(m)
   court.playing(true)
@@ -107,6 +131,7 @@ function onlineEvent(data) {
   }
 }
 function join(code) {
+  if (!court) return waitForCourt(()=>join(code))
   ui.waiting(null,home)
   remote=connect(code?'join':'create',code,{id:settings.id,gear:settings.gear,rules:rules(settings)},onlineEvent)
 }
@@ -167,6 +192,7 @@ function showResults() {
   endPanel()
 }
 const actions = {
+  reload:()=>location.reload(),
   cpu:()=>start('cpu'), local:()=>start('local'), multi:()=>ui.multi(settings),
   bosses:()=>panels.bosses(settings), courts:()=>panels.chooseCourt(settings), rules:()=>panels.chooseRules(settings),
   next:()=>chooseArena(settings.arena+1), prev:()=>chooseArena(settings.arena-1),
@@ -352,10 +378,36 @@ function frame() {
   court.draw(time,dt,view,!settings.motion)
   requestAnimationFrame(frame)
 }
-requestAnimationFrame(frame)
-
+// Fetch the renderer alongside the menu, but give the browser a chance to
+// paint and handle input before doing any WebGL work. Room invites and early
+// Play clicks start only when the court can show the first serve.
+async function prepareCourt() {
+  const paint=new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))
+  const [{createCourt}]=await Promise.all([import('./world/scene.js'),paint])
+  const ready=createCourt($('#court'))
+  ready.customize(settings.arena,settings.gear)
+  ready.draw(clock(),0,null,!settings.motion)
+  court=ready
+  previous=clock()
+  requestAnimationFrame(frame)
+}
+prepareCourt().then(()=>{
+  const play=pendingPlay
+  pendingPlay=null
+  play?.()
+},error=>{
+  console.error(error)
+  loadError=error
+  pendingPlay=null
+  ui.courtError()
+})
+syncSettings()
 const invite=location.hash.slice(1).toUpperCase()
 if (/^[A-Z2-9]{6}$/.test(invite)) {
-  history.replaceState(null,'','/')
-  join(invite)
+  // Keep the link usable if the renderer fails and we need to reload.
+  const clearInvite=()=>history.replaceState(null,'','/')
+  waitForCourt(()=>{
+    clearInvite()
+    join(invite)
+  },clearInvite)
 }

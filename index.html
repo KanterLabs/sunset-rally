@@ -6,6 +6,11 @@
     <meta name="theme-color" content="#2b1745"/>
     <meta name="robots" content="noindex,nofollow"/>
     <link rel="icon" href="/icon.svg"/>
+    <style>
+      @import "/src/base.css";
+      @import "/src/ui/game.css";
+      @import "/src/ui/arcade.css";
+    </style>
     <title>Sunset Rally · 3D Ping Pong</title>
   </head>
   <body>
@@ -13,7 +18,7 @@
     <canvas id="court" aria-label="3D ping pong table on Sunset Pier"></canvas>
     <main id="home">
       <div class="choice">
-        <h1><img class="logo" src="/logo.svg" alt="Sunset Rally" draggable="false"></h1>
+        <h1><img class="logo" src="/src/logo.svg?inline" width="560" height="335" fetchpriority="high" alt="Sunset Rally" draggable="false"></h1>
         <nav aria-label="Play">
           <button class="action primary" data-act="cpu"><i data-icon="Play"></i><b>Play vs CPU</b><i data-icon="ChevronRight"></i></button>
           <button class="action" data-act="multi"><i data-icon="Users"></i><b>Multiplayer</b><i data-icon="ChevronRight"></i></button>

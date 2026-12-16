@@ -1,9 +1,8 @@
 import * as T from 'three'
-import { drawArena } from './arenas.js'
 import { createTrail, createFX } from './effects.js'
 import { COURTS } from '../../shared/arcade.js'
 import { makeTable } from './table.js'
-import { flat, mesh, paddle, shadow, texture } from './mesh.js'
+import { flat, mesh, paddlePair, shadow, texture } from './mesh.js'
 import { clamp, lerp, side, BALL, CONTACT, HALF_LENGTH, HALF_WIDTH, AIM_WIDTH, AIM_DEPTH } from '../../shared/court.js'
 
 const v3 = (x,y,z) => new T.Vector3(x,y,z)
@@ -14,13 +13,13 @@ const circle = (group, r, width, color, y) => {
   return ring
 }
 
-export function createCourt(canvas, background) {
+export function createCourt(canvas) {
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(42,1,.1,55)
   const playCamera = camera.clone()
   const renderer = new T.WebGLRenderer({canvas, alpha:true, antialias:true, powerPreference:'high-performance'})
   renderer.setClearColor(0,0)
-  let arena=0, gear=0,zoom=1
+  let arena=0, gear=0,zoom=1,dirty=true
   const table = makeTable()
   const top=table.getObjectByName('playing-surface').material
   scene.add(table)
@@ -31,9 +30,8 @@ export function createCourt(canvas, background) {
   soft.position.set(-4,4,5)
   scene.add(soft)
 
-  const bats = [paddle(true),paddle(false)]
-  const gold=[paddle(true,true),paddle(false,true)]
-  scene.add(...bats,...gold)
+  const bats=paddlePair()
+  for(const {bat} of bats) scene.add(bat)
   const pads = bats.map(()=>shadow(scene,1.37,.75,0,.006,0,.47,0x090e4e))
   const ball = mesh(scene, new T.SphereGeometry(BALL,42,24),new T.ShaderMaterial({
     vertexShader: `varying vec3 n;
@@ -99,9 +97,8 @@ export function createCourt(canvas, background) {
     h = window.innerHeight
     ratio = w/h
     compact = ratio < .965
-    renderer.setPixelRatio(Math.min(2,devicePixelRatio, Math.sqrt(3500000/(w*h))))
-    renderer.setSize(w,h,false)
-    drawArena(background,w,h,compact,arena)
+    renderer.setDrawingBufferSize(w,h,Math.min(2,devicePixelRatio, Math.sqrt(3500000/(w*h))))
+    dirty=true
     // Aim against the settled playing view even during the menu fly-in.
     setCamera(1,1)
     playCamera.copy(camera)
@@ -133,6 +130,9 @@ export function createCourt(canvas, background) {
     burst = {at:v3(point.x,point.y,point.z), time:frame, perfect}
   }
   function draw(time, dt, view, reduced) {
+    // The menu has only a gentle sway. Leave the full frame rate for play.
+    if (!active && !progress && !dirty && (reduced || time-frame<.032)) return
+    dirty=false
     frame = time
     const before = progress
     progress = clamp(progress + (active ? 1 : -1) * (reduced ? 1 : dt*1.83),0,1)
@@ -151,9 +151,8 @@ export function createCourt(canvas, background) {
     const pose = view?.pose
     for (const i of [0,1]) {
       const gilded=!!((view?.gear[i] ?? (i===0 ? gear : 0))&1)
-      bats[i].visible=!gilded
-      gold[i].visible=gilded
-      const bat=gilded ? gold[i] : bats[i]
+      const {bat,setGold}=bats[i]
+      setGold(gilded)
       const [rx,ry,rz] = menuRot[i]
       const p = pose?.[i] ?? {x:0,swing:0,power:0}
       const u = p.swing, a = p.power
@@ -216,14 +215,12 @@ export function createCourt(canvas, background) {
     renderer.render(scene,camera)
   }
   resize()
-  window.addEventListener('resize',resize)
-  return { draw, aimAt, hit,
+  return { draw, aimAt, hit,resize,
     customize(id,items) {
       gear=items
+      dirty=true
       canvas.setAttribute('aria-label','3D ping pong at '+COURTS[id])
-      if (id===arena) return
       arena=id
-      drawArena(background,w,h,compact,arena)
     },
     playing(value) { active = value; wave = burst = null },
     bounce(x,z){ wave = {x,z,time:frame} }

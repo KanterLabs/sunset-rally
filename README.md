@@ -31,9 +31,15 @@ Progress, loadout, and a random player identifier live in local browser storage.
 
 Use Node.js 22.12 or newer. Run `npm ci` and `npm run dev` to develop. For production, use `npm run build` followed by `npm start`. The production server defaults to http://127.0.0.1:8080 and serves WebSockets at /play. Set BIND and PORT to change the listening address. Set PUBLIC_HOST only behind HTTPS with the original Host header preserved.
 
+The menu works while Three.js loads in the background. The production build precompresses larger text assets with Brotli and gzip. Browsers can revalidate the page and reuse unchanged files with hashed names.
+
 ## Verify
 
-Run `npm test` for the match rules and physics. Install the Playwright Chromium runtime with `npx playwright install chromium` if needed. Run `npm run test:browser` for browser controls and an online rally in two browser contexts. Run `node tests/arcade-browser.js` to verify the boss and progress menus, reactions, room code, synced venue and a three-ball rally. Set TARGET to test an existing deployed site.
+Run `npm test` for match rules, physics and asset delivery. Install the Playwright Chromium runtime with `npx playwright install chromium` if needed. Set TARGET to test an existing deployed site.
+
+- Run `npm run build && npm run test:startup` to check the menu during a delayed renderer download, early Play clicks, saved courts, portrait resizing and invite recovery after a failed download.
+- Run `npm run test:browser` for browser controls and an online rally in two browser contexts.
+- Run `node tests/arcade-browser.js` to verify the boss and progress menus, reactions, room code, synced venue and a three-ball rally.
 
 ## Hosting
 

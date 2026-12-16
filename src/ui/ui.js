@@ -1,5 +1,5 @@
 import {
-  createIcons, CircleHelp, Volume2, VolumeX, Settings, Play, Users, ChevronRight, Flame, X,
+  createElement, CircleHelp, Volume2, VolumeX, Settings, Play, Users, ChevronRight, Flame, X,
   Crown, ChevronLeft, ChevronDown, MapPin, Check, Zap, Waves, Orbit, CloudRain, Rainbow, Lock, ThumbsUp, Laugh, Heart, Hand, Wind, Sunset, Building2, Ship, Mountain,
   Pause, Link2, Home, Copy, RotateCcw, Keyboard, Target, Timer, Trophy, Plus, LogOut,
 } from 'lucide'
@@ -17,7 +17,12 @@ const button = (act,label,symbol,main=false) =>
 const modal = $('#modal')
 const touch = matchMedia('(pointer:coarse)').matches
 const clock = () => performance.now()/1000
-const refresh = () => createIcons({icons, nameAttr:'data-icon'})
+function refresh() {
+  for (const slot of document.querySelectorAll('i[data-icon]')) {
+    const name=slot.dataset.icon
+    slot.replaceWith(createElement(icons[name],{'aria-hidden':true,'data-icon':name}))
+  }
+}
 let back, messageUntil=0, bubbleUntil=0
 export const showing = () => modal.open
 export function dismiss() {
@@ -91,6 +96,10 @@ export function waiting(code,cancel) {
 }
 export function disconnected(text) {
   panel(text,button('multi','Multiplayer','Users',true)+button('home','Main menu','Home'),null)
+}
+export function courtError() {
+  panel('Court unavailable','<p>Check your connection and make sure WebGL is enabled.</p>'+
+    button('reload','Reload game','RotateCcw',true))
 }
 export function pause(mode,onClose) {
   panel(mode === 'online'?'Leave match?':'Paused',

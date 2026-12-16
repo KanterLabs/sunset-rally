@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { HALF_LENGTH as L, HALF_WIDTH as W, FLOOR, NET_TOP } from '../../shared/court.js'
 import { mesh, box, texture, surface, flat, lit, shadow } from './mesh.js'
 import { gradient, glow, poly } from './paint.js'
@@ -55,10 +56,10 @@ function undercarriage(parent, metal, rubber) {
   const foot = lit(0x565981)
   shadow(parent,6.2,9.5, -.63,FLOOR,.52,.59)
   const shade = texture(512, 800, g => {
-    g.filter = 'blur(14px)'
+    g.filter = 'blur(7px)'
     g.fillStyle = '#ffffff'
     g.fillRect(44,54,424,694)
-  })
+  },.5)
   surface(parent,flat(0x331535, {map:shade, transparent:true, opacity:.52, depthWrite: false}),
     4.52,7.45,-.63,FLOOR+.001,.78)
   for (const d of [-1,1]) {
@@ -81,13 +82,33 @@ function undercarriage(parent, metal, rubber) {
   }
 }
 
+// These parts never move independently. Batch the legs, wheels, bolts and
+// frame by material while preserving draw order for transparent surfaces.
+function batchTable(parent) {
+  const groups=new Map()
+  for (const part of parent.children) {
+    if (part.material.transparent) continue
+    if (!groups.has(part.material)) groups.set(part.material,[])
+    groups.get(part.material).push(part)
+  }
+  for (const [material,parts] of groups) {
+    if (parts.length<2) continue
+    const geometry=mergeGeometries(parts.map(part=>{
+      part.updateMatrix()
+      return part.geometry.applyMatrix4(part.matrix)
+    }))
+    parent.remove(...parts)
+    mesh(parent,geometry,material)
+  }
+}
+
 export function makeTable() {
   const parent = new T.Group()
   const frame = lit(0x1a1d44)
   const rubber = lit(0x120e27)
   const beam = lit(0x252550)
   const edge = lit(0x1f3eb3)
-  const map = texture(1024, 1800, paintTable)
+  const map = texture(1024,1800,paintTable,Math.min(innerWidth,innerHeight)*devicePixelRatio<960?.5:1)
   const top=surface(parent,flat(0xffffff,{ map }),2*W,2*L,0,0,0)
   top.name="playing-surface"
   box(parent,edge,W*2,.074,L*2,0,-.039,0)
@@ -119,5 +140,6 @@ export function makeTable() {
   }
   makeNet(parent, frame)
   undercarriage(parent, beam, rubber)
+  batchTable(parent)
   return parent
 }
