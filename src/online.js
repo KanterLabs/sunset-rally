@@ -1,0 +1,24 @@
+export function connect(action, code, receive) {
+  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://')+location.host+'/play')
+  const watchdog = setTimeout(()=>ws.close(),8500)
+  function send(type, data={}) {
+    if (ws.readyState===WebSocket.OPEN) ws.send(JSON.stringify({type,...data}))
+  }
+  ws.onopen = ()=>send(action,{code})
+  ws.onmessage = event=>{
+    clearTimeout(watchdog)
+    receive(JSON.parse(event.data))
+  }
+  ws.onclose = ()=>{
+    clearTimeout(watchdog)
+    receive({type:'disconnected'})
+  }
+  return {
+    send,
+    close() {
+      clearTimeout(watchdog)
+      ws.onmessage = ws.onclose = ws.onopen = null
+      ws.close()
+    },
+  }
+}

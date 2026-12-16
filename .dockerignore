@@ -1,0 +1,9 @@
+*
+!index.html
+!package*.json
+!public
+!src
+!server
+!shared
+!tests
+!vite.config.js

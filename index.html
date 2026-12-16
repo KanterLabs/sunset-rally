@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+    <meta name="theme-color" content="#2b1745"/>
+    <meta name="robots" content="noindex,nofollow"/>
+    <link rel="icon" href="/icon.svg"/>
+    <title>Sunset Rally · 3D Ping Pong</title>
+  </head>
+  <body>
+    <canvas id="island" aria-hidden="true"></canvas>
+    <canvas id="court" aria-label="3D ping pong table on Sunset Pier"></canvas>
+    <main id="home">
+      <div class="choice">
+        <h1><img class="logo" src="/logo.svg" alt="Sunset Rally" draggable="false"></h1>
+        <nav aria-label="Play">
+          <button class="action primary" data-act="cpu"><i data-icon="Play"></i><b>Play vs CPU</b><i data-icon="ChevronRight"></i></button>
+          <button class="action" data-act="multi"><i data-icon="Users"></i><b>Multiplayer</b><i data-icon="ChevronRight"></i></button>
+        </nav>
+      </div>
+      <button id="help" data-act="help"><i data-icon="CircleHelp"></i>How to play</button>
+      <div id="best" hidden><i data-icon="Flame"></i>Best rally <span>0</span></div>
+    </main>
+    <div class="tools">
+      <button class="round" data-act="mute" aria-label="Mute sound"><i data-icon="Volume2"></i></button>
+      <button class="round" id="options" data-act="settings" aria-label="Settings"><i data-icon="Settings"></i></button>
+    </div>
+    <div id="match" hidden>
+      <header class="score">
+        <div class="team red"><span id="p1">You</span><b id="score1">0</b></div>
+        <div class="team blue"><b id="score2">0</b><span id="p2">CPU</span></div>
+        <div class="subtitle" id="rally">First to 5</div>
+      </header>
+      <div id="recap" role="status" hidden></div>
+      <div id="feedback" hidden></div>
+      <div id="guidance"></div>
+      <div id="power"><span></span></div>
+    </div>
+    <dialog id="modal" aria-labelledby="modal-title"></dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
