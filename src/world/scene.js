@@ -3,7 +3,9 @@ import { createTrail, createFX } from './effects.js'
 import { COURTS } from '../../shared/arcade.js'
 import { makeTable } from './table.js'
 import { flat, mesh, paddlePair, shadow, texture } from './mesh.js'
-import { clamp, lerp, side, BALL, CONTACT, HALF_LENGTH, HALF_WIDTH, AIM_WIDTH, AIM_DEPTH } from '../../shared/court.js'
+import { clamp, lerp, side, BALL, CONTACT, HALF_LENGTH, HALF_WIDTH, HIT_HEIGHT, AIM_WIDTH, AIM_DEPTH } from '../../shared/court.js'
+import { PLAY_DISTANCE, playFrame } from './framing.js'
+import { renderScale } from './resolution.js'
 
 const v3 = (x,y,z) => new T.Vector3(x,y,z)
 const ease = t => t*t*(3-2*t)
@@ -88,36 +90,49 @@ export function createCourt(canvas) {
     return spark
   })
   let burst = null, wave = null, frame = 0
-  let w,h,compact,progress=0,active=false,ratio
+  let w,h,compact,progress=0,active=false,ratio,framing,touch=false,shared=false
+  let quality=renderScale(),scale=1
   const courtPlane = new T.Plane(v3(0,1,0),0)
   const ray = new T.Raycaster()
   const start = v3(), last = v3()
+  function bufferSize(factor) {
+    scale=factor
+    renderer.setDrawingBufferSize(w,h,scale*Math.min(2,devicePixelRatio,Math.sqrt(3500000/(w*h))))
+  }
   function resize() {
     w = window.innerWidth
     h = window.innerHeight
     ratio = w/h
     compact = ratio < .965
-    renderer.setDrawingBufferSize(w,h,Math.min(2,devicePixelRatio, Math.sqrt(3500000/(w*h))))
+    bufferSize(scale)
     dirty=true
+    framePlay()
+  }
+  function framePlay() {
+    framing=playFrame(w,h,touch,shared)
     // Aim against the settled playing view even during the menu fly-in.
     setCamera(1,1)
     playCamera.copy(camera)
     setCamera(ease(progress))
   }
   function setCamera(k,magnification=zoom) {
-    const tilt = lerp(compact ? .46 : .382, compact ? .74 : .56, k)
+    const tilt = lerp(compact ? .46 : .382, framing.tilt, k)
     const az = lerp(.896,0,k)
-    const d = lerp(11,8.8,k)
+    const d = lerp(11,PLAY_DISTANCE,k)
     const initial = compact ? Math.min(w*1.324,h*.91) : Math.min(w*.875, h*1.6)
-    const f = lerp(initial, Math.min(h*(compact?1.12:1.34),w * (compact?1.52:1.44)),k)
+    const f = lerp(initial, framing.focal,k)
     const x = lerp(compact?.49:.66, .5,k)
-    const y = lerp(compact?.471:.558, compact?.479:.473,k)
+    const y = lerp(compact?.471:.558, framing.center,k)
     camera.aspect = ratio
     camera.fov = Math.atan(.5*h/f/magnification)*360/Math.PI
     camera.position.set(-Math.sin(az)*Math.cos(tilt)*d,Math.sin(tilt)*d,Math.cos(az)*Math.cos(tilt)*d)
     camera.lookAt(0,0,0)
     camera.setViewOffset(w,h,w*(.5-x),h*(.5-y),w,h)
     camera.updateMatrixWorld()
+  }
+  function project({x,y,z}) {
+    const p=v3(x,y,z).project(playCamera)
+    return {x:(1+p.x)*w/2,y:(1-p.y)*h/2}
   }
   function aimAt(x,y) {
     const near = v3(0,0,0).project(playCamera)
@@ -132,6 +147,8 @@ export function createCourt(canvas) {
   function draw(time, dt, view, reduced) {
     // The menu has only a gentle sway. Leave the full frame rate for play.
     if (!active && !progress && !dirty && (reduced || time-frame<.032)) return
+    const factor=active ? quality(dt):1
+    if (factor!==scale) bufferSize(factor)
     dirty=false
     frame = time
     const before = progress
@@ -156,9 +173,14 @@ export function createCourt(canvas) {
       const [rx,ry,rz] = menuRot[i]
       const p = pose?.[i] ?? {x:0,swing:0,power:0}
       const u = p.swing, a = p.power
-      const z = ((p.z ?? CONTACT) + .19 + .23*a - u*.41) * side(i)
-      const px = p.x + .18 + a*.32 - u*.2
-      bat.position.copy(menuBat[i]).lerp(v3(px,.54 + u*.16 - a*.07,z),k)
+      const depth=p.z ?? CONTACT
+      // On a deep drive the paddle has already stepped back. Keep the
+      // windup clear of the thumb while preserving the point of contact.
+      const windup=touch ? clamp(1-(depth-CONTACT),.12,1):1
+      const z = (depth + (.19 + .23*a - u*.41)*windup) * side(i)
+      const reach=.18 + a*.32 - u*.2
+      const px = p.x + reach*(touch ? clamp((HALF_WIDTH-p.x)/.58,0,1):1)
+      bat.position.copy(menuBat[i]).lerp(v3(px,HIT_HEIGHT + u*.16 - a*.07,z),k)
       bat.rotation.set(lerp(rx,-.17 + a*.44-u*.64,k),
         lerp(ry + .038*sway, .17+.69*a-.86*u,k),lerp(rz,.86+.42*a-.57*u,k), 'YXZ')
       bat.scale.setScalar(lerp(i===0 ? 1.42 : 1.26, .92*(view?.size ?? 1), k))
@@ -215,14 +237,26 @@ export function createCourt(canvas) {
     renderer.render(scene,camera)
   }
   resize()
-  return { draw, aimAt, hit,resize,
+  return { draw, aimAt, hit,resize,project,
     customize(id,items) {
       gear=items
       dirty=true
       canvas.setAttribute('aria-label','3D ping pong at '+COURTS[id])
       arena=id
     },
-    playing(value) { active = value; wave = burst = null },
+    playing(value,isTouch=false,local=false) {
+      active=value
+      if (!active) quality=renderScale()
+      wave=burst=null
+      touch=isTouch
+      shared=local
+      framePlay()
+    },
+    useTouch() {
+      if (touch) return
+      touch=true
+      framePlay()
+    },
     bounce(x,z){ wave = {x,z,time:frame} }
   }
 }

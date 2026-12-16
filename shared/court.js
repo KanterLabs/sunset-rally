@@ -1,6 +1,8 @@
 export const HALF_WIDTH = 1.92
 export const HALF_LENGTH = 3.3
 export const CONTACT = 3.06
+export const HIT_HEIGHT = .54
+export const STEP_BACK = .68
 export const BALL = .09
 export const NET_TOP = .406
 export const FLOOR = -1.55

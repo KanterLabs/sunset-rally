@@ -1,7 +1,7 @@
 import { ballAt, sampleBall, charge, canAct } from '../shared/match.js'
-import { CHARGE, EARLY, LATE, HOT, windowScale, size, sudden } from '../shared/arcade.js'
+import { CHARGE, HOT, windowScale, releaseGrade, size, sudden } from '../shared/arcade.js'
 import { planShot } from '../shared/flight.js'
-import { AIM_DEPTH, AIM_WIDTH, clamp, lerp, side } from '../shared/court.js'
+import { AIM_DEPTH, AIM_WIDTH, HIT_HEIGHT, clamp, lerp, side } from '../shared/court.js'
 
 export function projectMatch(m,me,aim,now,local,pressed,ownClock,replay=false) {
   const s=m.shot, d=side(me)
@@ -29,23 +29,39 @@ export function projectMatch(m,me,aim,now,local,pressed,ownClock,replay=false) {
   const shot=s?.before && now<s.start ? s.before : s
   return {
     pose,ball,target,moving:!!s,hideBall:!replay && ['over','point'].includes(m.phase),
+    timing:target && !replay ? returnTiming(m,me,now) : null,
     extra:replay ? [] : m.extra.filter(a=>a.start<=now || a.before && a.id>0).map(a=>mirror(sampleBall(a,now))),
     size:size(m),super:shot?.super,perfect:shot?.perfect,
     overcharge:held>HOT, sudden:sudden(m), replay,
     gear:[kits[me],kits[1-me]], hitter:kits[shot?1-shot.receiver:m.turn],
   }
 }
+// Only the next playable ball gets a countdown, even in a three-ball wave.
+export function returnTiming(m,me,now) {
+  if (m.phase!=='flight' || !canAct(m,m.turn)) return null
+  const {end,endX,endZ,receiver}=m.shot
+  const error=now-end
+  const grade=releaseGrade(m,error)
+  if (error<-.62 || grade==='late') return null
+  const dt=error/windowScale(m)
+  return {
+    x:endX*side(me),y:HIT_HEIGHT,z:endZ*side(receiver)*side(me),
+    grade,scale:clamp(1-dt*(dt<0?3.9:5.2),.22,3.45),
+    opacity:clamp((error+.62)*10,0,1)
+  }
+}
 export function cue(m,now) {
-  if (m.phase!=='flight' || !canAct(m,m.turn)) return false
-  const scale=windowScale(m)
-  return now>=m.shot.end-(EARLY-.035)*scale && now<=m.shot.end+LATE*scale
+  const grade=returnTiming(m,m.turn,now)?.grade
+  return grade==='good' || grade==='perfect'
 }
 
 // On a shared screen each player aims from their own half without having
 // to reach across the table. Positions are normalized to the viewport.
-export function touchAim(x,y,far) {
+export function touchAim(x,y,far,center=.75) {
+  const reach=center-(far?1-y:y)
+  // All legal depths fit in a short swipe below the paddle (above for P2).
   return {x:clamp((x-.5)*5,-AIM_WIDTH,AIM_WIDTH),
-    depth:clamp((.92-(far?1-y:y))*10,0,AIM_DEPTH)}
+    depth:clamp(1.7+reach*20,0,AIM_DEPTH)}
 }
 
 // Retain the last horizontal motion only. Stopping before release cancels spin.

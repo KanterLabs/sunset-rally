@@ -1,13 +1,13 @@
 import {
-  createElement, CircleHelp, Volume2, VolumeX, Settings, Play, Users, ChevronRight, Flame, X,
+  createElement, CircleHelp, Volume2, VolumeX, Settings, Play, Users, ChevronRight, Flame, X, Pointer,
   Crown, ChevronLeft, ChevronDown, MapPin, Check, Zap, Waves, Orbit, CloudRain, Rainbow, Lock, ThumbsUp, Laugh, Heart, Hand, Wind, Sunset, Building2, Ship, Mountain,
   Pause, Link2, Home, Copy, RotateCcw, Keyboard, Target, Timer, Trophy, Plus, LogOut,
 } from 'lucide'
 import { BOSSES, COURTS, EMOTES, RULES, sudden, size } from '../../shared/arcade.js'
 import { GOAL } from '../../shared/court.js'
-import { cue } from '../game.js'
+import { thumbY } from '../world/framing.js'
 
-const icons = { CircleHelp,Volume2,VolumeX,Settings,Play,Users,ChevronRight,Flame,X,Pause,
+const icons = { CircleHelp,Volume2,VolumeX,Settings,Play,Users,ChevronRight,Flame,X,Pause,Pointer,
   Link2,Home,Copy,RotateCcw,Keyboard,Target,Timer,Trophy,Plus,LogOut,
   Crown,ChevronLeft,ChevronDown,MapPin,Check,Zap,Waves,Orbit,CloudRain,Rainbow,Lock,ThumbsUp,Laugh,Heart,Hand,Wind,Sunset,Building2,Ship,Mountain }
 export const $ = s => document.querySelector(s)
@@ -15,7 +15,11 @@ export const icon = name => '<i data-icon="'+name+'"></i>'
 const button = (act,label,symbol,main=false) =>
   '<button data-act="'+act+'" class="action'+(main?' primary':'')+'">'+icon(symbol)+'<b>'+label+'</b>'+icon('ChevronRight')+'</button>'
 const modal = $('#modal')
-const touch = matchMedia('(pointer:coarse)').matches
+export let touch = matchMedia('(pointer:coarse)').matches
+export function setTouch(value) {
+  touch=value
+  $('#match').classList.toggle('touch',value)
+}
 const clock = () => performance.now()/1000
 function refresh() {
   for (const slot of document.querySelectorAll('i[data-icon]')) {
@@ -49,8 +53,11 @@ export function updateMute(enabled) {
   sound.setAttribute('aria-label',enabled?'Mute sound':'Enable sound')
   refresh()
 }
-export function showHome(playing) {
+export function showHome(playing,shared=false) {
   dismiss()
+  setTouch(touch)
+  $('#match').classList.toggle('shared',shared)
+  $('#timing').hidden=$('#thumb').hidden=$('#feedback').hidden=true
   $('#options').dataset.act = playing ? 'pause':'settings'
   $('#options').innerHTML = icon(playing?'Pause':'Settings')
   $('#options').setAttribute('aria-label',playing?'Pause':'Settings')
@@ -73,9 +80,9 @@ export function settings(s) {
 }
 export function help() {
   const row = (sym, text) => '<div class="step">'+icon(sym)+'<p>'+text+'</p></div>'
-  panel('How to play',row('Target',(touch?'Drag to aim on the far side.':'Move your mouse to aim on the far side.')+' Lines count. A red X means you’ll miss the table or hit the net.')+
+  panel('How to play',row('Target',(touch?'Drag near the hand icon to aim from below your paddle.':'Move your mouse to aim on the far side.')+' Lines count. A red X means you’ll miss the table or hit the net.')+
     row('Keyboard',touch?'Hold your finger down to charge. Lift to serve.':'Hold <kbd>Space</kbd> to charge your shot. Release to serve.')+
-    row('Timer','Your paddle tracks the ball. Release at contact for a perfect shot. Timing gets tighter as the rally builds.')+
+    row('Timer','Your paddle tracks the ball. Release when the rings meet and turn gold. The timing window tightens as the rally builds.')+
     row('Wind','Flick sideways as you release for spin. Hold too long and your aim starts drifting.')+
     row('Flame','Three perfect returns in a row unleash a Supernova smash. Watch the gold ring in multiball.')+
     row('Trophy','First to <strong>'+GOAL+'</strong> points wins. Serve switches every two points.'))
@@ -155,9 +162,26 @@ export function end(game,me,mode,track,profile,status='') {
     (status.startsWith('Waiting')?'':button('replay',mode==='online'?'Rematch':'Play again','RotateCcw',!next))+
     button('home','Main menu','Home'),null)
 }
-export function praise(message) {
-  messageUntil=clock()+.59
-  $('#feedback').textContent=message
+export function hitFeedback(hit,shot,local) {
+  const title=shot.super?'Supernova!':hit.perfect?'Perfect!':Math.abs(shot.spin)>.32?'Curve!':''
+  const ms=hit.timingMs
+  if (!title && ms===undefined) return
+  const detail=ms===undefined?'':ms===0?'On time':Math.abs(ms)+' ms '+(ms<0?'early':'late')
+  text('#feedback span',title)
+  text('#feedback small',detail && (local?'P'+(hit.p+1)+' · ':'')+detail)
+  messageUntil=clock()+(title?.72:.62)
+}
+const timing=$('#timing')
+function showTiming(info,court,motion) {
+  timing.hidden=!info
+  if (!info) return
+  const {x,y}=court.project(info)
+  timing.style.transform='translate3d('+x+'px,'+y+'px,0)'+(info.z<0?' scale(.68)':'')
+  if (timing.dataset.grade!==info.grade) timing.dataset.grade=info.grade
+  timing.style.opacity=motion?info.opacity:1
+  // With motion disabled, keep the mark still and signal the window by color.
+  timing.firstElementChild.hidden=!motion
+  if (motion) timing.firstElementChild.style.transform='scale('+info.scale+')'
 }
 const text = (sel,value) => {
   const el = $(sel)
@@ -170,11 +194,11 @@ function guide(value) {
   el.dataset.value = value
 }
 const tips={Wide:'Aim inside the lines',Long:'Aim shorter',Net:'Aim deeper'}
-export function hud(m, mode, me, now, view) {
+export function hud(m, mode, me, now, view, court, motion) {
   const local = mode==='local'
   const own = m.turn===me || local
   const serving = m.phase==='serve'
-  const onTime = own && cue(m,now)
+  const onTime = !!view.timing && view.timing.grade!=='early'
   const error = m.miss?.reason
   const fault=m.shot?.fault
   const risk=view.target?.fault
@@ -184,6 +208,15 @@ export function hud(m, mode, me, now, view) {
   const power = view.pose[m.turn===me ? 0:1].power
   const key = '<kbd>'+(local && m.turn===1?'W':'Space')+'</kbd>'
   const ending = ['point','over'].includes(m.phase)
+  showTiming(view.timing,court,motion)
+  const thumb=$('#thumb')
+  thumb.hidden=!(touch && own && serving && !power)
+  if (!thumb.hidden) {
+    const far=local && m.turn===1
+    const y=thumbY(innerWidth,innerHeight)
+    thumb.style.top=(far?1-y:y)*100+'%'
+    thumb.classList.toggle('far',far)
+  }
   text('#p1',local?'P1':'You')
   text('#p2',local?'P2':opponent)
   text('#score1',m.score[me])
@@ -222,13 +255,13 @@ export function hud(m, mode, me, now, view) {
   $('#power').classList.toggle('full',power>=.99)
   $('#power').classList.toggle('overheated',view.overcharge)
   if (fault) guide(fault+'!')
-  else if (error) guide(player+error)
+  else if (error) guide(player+error+(m.miss.timingMs===undefined?'':' · '+Math.abs(m.miss.timingMs)+' ms'))
   else if (!own) guide(opponent+(serving?' to serve':' to return'))
   else if (risk) guide(player+risk+' · '+tips[risk]+(onTime?' now!':''))
   else if (onTime) guide(player+(power?'Release!':(touch?'Tap!':'Tap '+key)))
   else if (view.overcharge) guide(player+'Overcharged! Release now')
   else if (power && serving) guide(player+'Release to serve')
-  else if (power) guide(player+'Release at contact')
+  else if (power) guide(player+(motion?'Release when the rings meet':'Release on the gold flash'))
   else {
     const aim = touch?'Drag to aim':local && m.turn===1?'A/D to aim, Q/E for depth':'Mouse to aim'
     const help = touch?'Hold to charge':'Hold '+key+' to charge'

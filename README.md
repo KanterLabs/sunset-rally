@@ -8,9 +8,10 @@ Choose **Play vs CPU** to start. Use the mouse or arrow keys to aim the yellow m
 
 - The marker shows where your shot will land. The white lines count. A red X warns of a wide, long or net shot. Release there and your opponent wins the point, even on a serve. A softer shot can clear the net on a short target.
 - Aim for opposite corners to make the CPU reach. Normal and Hard punish shots down the middle with deeper, faster returns. The timing window shrinks during long rallies. Easy keeps a wider window.
-- A click or touchscreen press works like Space. Drag to aim and lift to swing. On a phone you can also start your drag on the lower half to keep the target in view.
+- **Time the return.** The white ring closes around the gold circle where the ball will meet your paddle. Release when they line up. The power bar shows charge separately. A short message tells you how many milliseconds early or late you were. Online results use the server's timing with latency compensation. With motion off, the circle stays still and flashes gold at contact.
+- **Play by touch.** Start at the hand icon below the paddle. Drag left or right to aim and slide toward the net to hit deeper. Lift to swing. This keeps your thumb away from the ball and the timing ring. You can also press the far half directly in solo and online play. The landing marker sits above your finger.
 - For two devices, choose **Multiplayer → Create room**. Send the link or six-character code to your friend. Both players see their own paddle in red at the near end.
-- For one device, select **Same device**. The near player uses the mouse and Space. The far player aims with A and D, uses Q for shorter shots and E for deeper shots, holds W to charge and releases W to swing. On touchscreens each player uses their own half.
+- For one device, select **Same device**. The near player uses the mouse and Space. The far player aims with A and D, uses Q for shorter shots and E for deeper shots, holds W to charge and releases W to swing. On touchscreens each player uses their own half. The far player drags above the far paddle.
 - Escape pauses offline play. Online play keeps running while the leave prompt is open.
 - Difficulty and your best rally are saved in the current browser.
 
@@ -38,6 +39,7 @@ The menu works while Three.js loads in the background. The production build prec
 Run `npm test` for match rules, physics and asset delivery. Install the Playwright Chromium runtime with `npx playwright install chromium` if needed. Set TARGET to test an existing deployed site.
 
 - Run `npm run build && npm run test:startup` to check the menu during a delayed renderer download, early Play clicks, saved courts, portrait resizing and invite recovery after a failed download.
+- Run `npm run test:touch` after building to check thumb clearance, precise release timing and deep corner shots in portrait and landscape. It uses Chromium touch emulation and advances the offline game clock.
 - Run `npm run test:browser` for browser controls and an online rally in two browser contexts.
 - Run `node tests/arcade-browser.js` to verify the boss and progress menus, reactions, room code, synced venue and a three-ball rally.
 

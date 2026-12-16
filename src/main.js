@@ -3,8 +3,9 @@ import { loadProfile, saveProfile, track } from './profile.js'
 import { latest, rules, COURTS, EMOTES, currentShots } from '../shared/arcade.js'
 import * as ui from './ui/ui.js'
 import { drawArena } from './world/arenas.js'
+import { thumbY } from './world/framing.js'
 import { newMatch, tick, canAct, hold, swing } from '../shared/match.js'
-import { AIM_DEPTH, AIM_WIDTH, clamp, side } from '../shared/court.js'
+import { AIM_DEPTH, AIM_WIDTH, HIT_HEIGHT, clamp, side } from '../shared/court.js'
 import { projectMatch, createFlick, touchAim } from './game.js'
 import { connect } from './online.js'
 import { audio, sound, unlock } from './sound.js'
@@ -89,9 +90,9 @@ function start(which,boss=null) {
   }
   historyTracker=track(settings,me,mode==='online'?pair:mode==='local'?'local':null)
   customize(m.arena)
-  ui.showHome(true)
+  ui.showHome(true,mode==='local')
   ui.bossLine(m)
-  court.playing(true)
+  court.playing(true,ui.touch,mode==='local')
 }
 function onlineEvent(data) {
   switch (data.type) {
@@ -280,8 +281,11 @@ window.addEventListener('keyup',e=>{
 })
 function point(e,p) {
   const pad=contacts.get(e.pointerId)?.pad
-  const cursor = pad ? touchAim(e.clientX/innerWidth,e.clientY/innerHeight,p===1 && mode==='local')
-    : court.aimAt(e.clientX,e.clientY)
+  // For direct touches on the far court, keep the landing marker visible
+  // beyond the fingertip. The lower control strip already aims remotely.
+  const lift=e.pointerType==='touch' ? clamp(.085*innerHeight,40,84):0
+  const cursor = pad ? touchAim(e.clientX/innerWidth,e.clientY/innerHeight,p===1 && mode==='local',thumbY(innerWidth,innerHeight))
+    : court.aimAt(e.clientX,e.clientY-lift)
   cursor.x*=side(me)
   flicks[p].push(e.clientX/innerWidth*side(me),clock())
   aim[p]=cursor
@@ -293,7 +297,12 @@ window.addEventListener('pointermove',e=>{
 })
 window.addEventListener('pointerdown',e=>{
   unlock()
+  if (!m) ui.setTouch(e.pointerType==='touch')
   if (!m || ui.showing() || e.target!==$('#court') || e.button!==0) return
+  if (e.pointerType==='touch' && !ui.touch) {
+    ui.setTouch(true)
+    court.useTouch()
+  }
   const p=mode==='local' && e.pointerType!=='mouse' && e.clientY<innerHeight/2?1:me
   const pad=e.pointerType!=='mouse' && (mode==='local' || e.clientY>=innerHeight/2)
   contacts.set(e.pointerId,{p,pad})
@@ -330,11 +339,9 @@ function effects(now) {
       const s=latest(m)
       const {p,perfect}=m.lastHit
       sound(s.super?'super':perfect?'perfect':'hit')
-      court.hit({x:side(me)*s.from,y:.54,z:s.fromZ*side(p)*side(me)},perfect)
+      court.hit({x:side(me)*s.from,y:HIT_HEIGHT,z:s.fromZ*side(p)*side(me)},perfect)
       if (!s.fault && (p===me || mode==='local')) {
-        if (s.super) ui.praise('Supernova!')
-        else if (perfect) ui.praise('Perfect!')
-        else if (Math.abs(s.spin)>.32) ui.praise('Curve!')
+        ui.hitFeedback(m.lastHit,s,mode==='local')
       }
     } else {
       bounced.clear()
@@ -373,7 +380,7 @@ function frame() {
     const replay=replayStart===null?false:clamp((time-replayStart)/2.1,.001,1)
     const display=replay ? m.shot.start+m.shot.duration*replay*1.07 : now
     view=projectMatch(m,me,aim,display,mode==='local',pressed,time,replay)
-    ui.hud(m,mode,me,now,view)
+    ui.hud(m,mode,me,now,view,court,settings.motion)
   }
   court.draw(time,dt,view,!settings.motion)
   requestAnimationFrame(frame)

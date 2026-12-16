@@ -1,7 +1,6 @@
-import { BALL, CONTACT, HALF_LENGTH, HALF_WIDTH, NET_TOP, clamp, lerp, side } from './court.js'
+import { BALL, CONTACT, HALF_LENGTH, HALF_WIDTH, HIT_HEIGHT as HEIGHT, NET_TOP, STEP_BACK, clamp, lerp, side } from './court.js'
 import { CHARGE, landing } from './arcade.js'
 
-const HEIGHT=.54
 export const SPACING=.47
 const loft=(u,float)=>float ? 1-Math.pow(2*u-1,4) : 4*u*(1-u)
 const height=(s,u)=>lerp(HEIGHT,BALL,u)+s.arc*loft(u,s.float)
@@ -30,7 +29,7 @@ export function trajectory(m,p,now,aim,held,perfect,special) {
   let duration=Math.max(.69,1.46-.47*speed-speedup-(perfect?.12:0)-(special?.23:0)+(plan.float?.19:0)-rush)
   // Step back for a deep bounce so even an end-line shot has a second arc.
   // A fault instead ends at the net or where the ball drops past the table.
-  let endZ=Math.max(CONTACT,depth+.68)
+  let endZ=Math.max(CONTACT,depth+STEP_BACK)
   if (fault) {
     endZ=fault==='Net' ? 0 : depth
     duration*=(fromZ+endZ)/(fromZ+CONTACT)

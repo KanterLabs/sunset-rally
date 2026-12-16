@@ -30,6 +30,12 @@ export const kit = x => Number.isInteger(x) && x>=0 && x<8 ? x : 0
 export const size = m => m.rule>=2 ? Math.max(.48,1-.054*m.rally) : 1
 export const windowScale = m => (.46+.54*size(m)) *
   (m.cpu===0 ? 1.2 : 1-clamp((m.rally-3)*.018,0,.18))
+export function releaseGrade(m,error) {
+  const scale=windowScale(m)
+  if (error < -EARLY*scale) return 'early'
+  if (error > LATE*scale) return 'late'
+  return Math.abs(error)<=PERFECT*scale ? 'perfect':'good'
+}
 export const sudden = m => m.score[0]===4 && m.score[1]===4
 export const currentShots = m => m.shot ? [m.shot,...m.extra] : []
 export const latest = m => currentShots(m).find(s=>s.id===m.lastHit?.id)

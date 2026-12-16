@@ -155,3 +155,22 @@ body.playing.sudden #island {filter:brightness(.32) saturate(.74)}
   .extras {font-size:max(10px,.042em)}
   .extras button {padding:2px 5px}
 }
+.touch #reactions {left:12px;bottom:max(2.8vh,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(2,35px)}
+@media(max-width:700px) {
+  .touch #reactions {left:auto;right:10px;bottom:25vh;display:flex;flex-direction:column}
+}
+@media(min-aspect-ratio:3/2) {
+  .touch {--rail:clamp(144px,26vw,255px)}
+  .playing:has(#match.touch.shared) .tools {top:36%}
+  #match.touch.shared #feedback {top:54%}
+  .touch .score,.touch #power,.touch #guidance {
+    left:max(12px,env(safe-area-inset-left));width:var(--rail);transform:none
+  }
+  .touch .score {top:12px;font-size:clamp(12px,1.7vw,17px)}
+  .touch .team {flex:1;width:auto}
+  .touch #telemetry {left:max(16px,env(safe-area-inset-left));top:clamp(78px,12vw,100px)}
+  .touch #power {bottom:max(22vh,72px)}
+  .touch #guidance {bottom:max(4vh,env(safe-area-inset-bottom));white-space:normal;line-height:1.2;padding:.4em}
+  .touch #reactions {left:auto;right:var(--edge);bottom:max(4vh,env(safe-area-inset-bottom));display:grid}
+  .touch #bubble {left:auto;right:var(--edge);bottom:max(27vh,105px);max-width:var(--rail)}
+}

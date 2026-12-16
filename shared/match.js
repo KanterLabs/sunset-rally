@@ -1,7 +1,7 @@
 import { clamp, side, CONTACT, GOAL } from './court.js'
 import { sampleBall, trajectory, SPACING } from './flight.js'
 import {
-  CHARGE, PERFECT, EARLY, LATE, COMBO, BOSSES, rules, stats, windowScale, cpuServe, planCpu,
+  CHARGE, PERFECT, EARLY, LATE, COMBO, BOSSES, rules, stats, windowScale, releaseGrade, cpuServe, planCpu,
 } from './arcade.js'
 export { sampleBall, CHARGE, PERFECT, EARLY, LATE }
 
@@ -47,10 +47,13 @@ export function swing(m,p,time,aim={},grace=0) {
   const serving=m.phase==='serve'
   const raw=serving ? 0 : time-m.shot.end
   const error=raw>0 ? Math.max(0,raw-grace) : raw
-  const scale=windowScale(m)
-  const perfect=!serving && Math.abs(error)<=PERFECT*scale
-  if (error < -EARLY*scale || error>LATE*scale) {
-    m.miss={reason:error<0?'Too early':'Too late',time}
+  const grade=releaseGrade(m,error)
+  // Save the judged offset before an accepted early swing is moved to contact.
+  // In online games both players get the same latency-adjusted result.
+  const timingMs=Math.round(error*1000)
+  const perfect=!serving && grade==='perfect'
+  if (grade==='early' || grade==='late') {
+    m.miss={reason:error<0?'Too early':'Too late',time,timingMs}
     return true
   }
   const now=raw<0?m.shot.end:time
@@ -65,6 +68,7 @@ export function swing(m,p,time,aim={},grace=0) {
   // Average horizontal speed in km/h, with one world unit = 1 metre.
   const speed=Math.round(3.6*Math.hypot(shot.fromZ+shot.endZ,shot.endX-shot.from)/shot.duration)
   m.lastHit={p,now,perfect:shot.perfect,special:shot.super,serving,id:shot.id,speed}
+  if (!serving && !shot.fault) m.lastHit.timingMs=timingMs
   m.seq++
   // A bad placement ends the whole exchange, including a three-ball wave.
   // Keep the failed trajectory for playback, without awarding hit bonuses.
