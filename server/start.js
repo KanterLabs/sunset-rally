@@ -35,7 +35,9 @@ const server = createServer((req,res)=>{
   const asset = assets.get(url === '/' ? '/index.html' : url)
   if (!asset) return res.writeHead(404).end()
   const zip = asset.gz && /\bgzip\b/.test(req.headers['accept-encoding'])
-  res.setHeader('Cache-Control',url.startsWith('/assets/')?'public, max-age=31536000, immutable':'no-cache')
+  // Preserve the game page and its same-origin script policy at the edge.
+  const cache = url.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'public, no-cache, no-transform'
+  res.setHeader('Cache-Control',cache)
   if (zip) res.setHeader('Content-Encoding','gzip')
   res.setHeader('Content-Type',asset.type)
   res.setHeader('Vary','Accept-Encoding')
