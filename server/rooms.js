@@ -1,3 +1,4 @@
+import { validOrigin } from './origins.js'
 import { randomInt, createHash } from 'node:crypto'
 import { WebSocketServer, WebSocket } from 'ws'
 import { newMatch, swing, tick, hold } from '../shared/match.js'
@@ -20,14 +21,12 @@ function send(ws, data) {
   ws.send(JSON.stringify(data))
 }
 
-export function installRooms(server, hostname = '') {
+export function installRooms(server, hosts = []) {
   const rooms = new Map()
   const sockets = new WebSocketServer({ noServer:true, maxPayload:1024, perMessageDeflate:false })
   function upgrade(req, socket, head) {
     if (req.url !== '/play') return
-    const host = req.headers.host
-    if (sockets.clients.size >= 256 || (hostname && host !== hostname) ||
-        req.headers.origin !== (hostname ? 'https://' : 'http://') + host) {
+    if (sockets.clients.size >= 256 || !validOrigin(req,hosts)) {
       socket.destroy()
       return
     }

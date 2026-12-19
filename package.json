@@ -11,7 +11,8 @@
     "test": "node --test tests/*.test.js",
     "test:browser": "node tests/browser.js",
     "test:startup": "node tests/startup.js",
-    "test:touch": "node tests/touch.js"
+    "test:touch": "node tests/touch.js",
+    "test:hockey": "node tests/hockey-browser.js"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.3.1",

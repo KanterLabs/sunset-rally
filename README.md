@@ -1,8 +1,24 @@
-# Sunset Rally
+# KanterLabs Arcade
+
+Open the launcher at `/` and choose a game. Both games run without accounts. Each supports CPU matches, two people on one device, and shareable online rooms. The trophy opens records for this browser. The launcher loads artwork and controls first and leaves the game engines until you choose.
+
+## Air Hockey
+
+Open `/air-hockey/`. Pick Easy, Normal or Hard, then **Play vs CPU**. First to seven wins. When both players have six, the next goal decides the match.
+
+- You defend the blue goal on the left in landscape and at the bottom in portrait. Move the mouse or use the arrows. On a touchscreen, drag on your half. Your mallet stays ahead of your thumb.
+- Move into the puck to drive it. Hit off center to bank it off the rails. Hold click, touch or Space to charge a slam. Strike when the ring turns gold or release just before contact. The smaller ring tracks the cooldown.
+- Choose **Multiplayer → Same device** for two sets of controls. Pink uses WASD and left Shift or a second finger on the opposite half.
+- For remote play, **Multiplayer → Create room** gives you a link and a six-character code. Both players see themselves as blue. The server simulates the puck and awards goals. Both players must agree to a rematch. Unused rooms expire after 15 minutes and active rounds after 30 minutes.
+- Escape pauses offline games. An online match keeps running while the leave prompt is open.
+
+## Sunset Rally · Ping Pong
+
+Open `/ping-pong/`.
 
 A 3D table tennis game for a solo player, two people on one device, or two browsers in a shared online room. Built with Three.js, Vite and Node.js. The scene, sounds and artwork are generated locally. No external asset service or account is needed.
 
-## Play
+### Play
 
 Choose **Play vs CPU** to start. Use the mouse or arrow keys to aim the yellow marker. Hold **Space** to charge and release to serve. On the return, release when the ball reaches your paddle. Clean timing gives the shot a speed bonus. The first player to five wins and the serve changes every two points.
 
@@ -15,7 +31,7 @@ Choose **Play vs CPU** to start. Use the mouse or arrow keys to aim the yellow m
 - Escape pauses offline play. Online play keeps running while the leave prompt is open.
 - Difficulty and your best rally are saved in the current browser.
 
-## Arcade play
+### Arcade play
 
 Pick a court with the arrows in the lower-right corner. Select **Classic** to switch rules before a solo, same-device or hosted match. The host chooses both the rules and the court for online play.
 
@@ -30,13 +46,15 @@ Progress, loadout, and a random player identifier live in local browser storage.
 
 ## Run locally
 
-Use Node.js 22.12 or newer. Run `npm ci` and `npm run dev` to develop. For production, use `npm run build` followed by `npm start`. The production server defaults to http://127.0.0.1:8080 and serves WebSockets at /play. Set BIND and PORT to change the listening address. Set PUBLIC_HOST only behind HTTPS with the original Host header preserved.
+Use Node.js 22.12 or newer. Run `npm ci` and `npm run dev` to develop. For production, use `npm run build` followed by `npm start`. The production server defaults to http://127.0.0.1:8080 and serves Ping Pong at the WebSocket path `/play` and Air Hockey at `/hockey`. Set BIND and PORT to change the listening address. Set PUBLIC_HOST only behind HTTPS with the original Host header preserved. Optionally set LEGACY_HOST to serve Ping Pong at the root of the original host. Browser storage stays on the origin where the record was earned.
 
 The menu works while Three.js loads in the background. The production build precompresses larger text assets with Brotli and gzip. Browsers can revalidate the page and reuse unchanged files with hashed names.
 
 ## Verify
 
-Run `npm test` for match rules, physics and asset delivery. Install the Playwright Chromium runtime with `npx playwright install chromium` if needed. Set TARGET to test an existing deployed site.
+Run `npm test` for match rules, physics and asset delivery. Install the Playwright Chromium runtime with `npx playwright install chromium` if needed. Set TARGET to the game URL including its trailing slash for Ping Pong tests, or the launcher root for the Hockey test.
+
+- Run `npm run build && npm run test:hockey` for launcher navigation, input and pause, multi-touch, synchronized online play, mirrored scores, rematches and records. The test writes screenshots and a JSON receipt in `test-results/arcade/` or the ARTIFACTS directory.
 
 - Run `npm run build && npm run test:startup` to check the menu during a delayed renderer download, early Play clicks, saved courts, portrait resizing and invite recovery after a failed download.
 - Run `npm run test:touch` after building to check thumb clearance, precise release timing and deep corner shots in portrait and landscape. It uses Chromium touch emulation and advances the offline game clock.

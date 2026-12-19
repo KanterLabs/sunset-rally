@@ -4,7 +4,7 @@ import { createServer } from 'vite'
 
 const dev = process.env.TARGET ? null : await createServer({ server:{host:'127.0.0.1',port:0} })
 await dev?.listen()
-const url = process.env.TARGET || dev.resolvedUrls.local[0]
+const url = process.env.TARGET || dev.resolvedUrls.local[0]+'ping-pong/'
 const browser = await chromium.launch({args:['--enable-unsafe-swiftshader']})
 const errors = []
 const button = (p,act) => p.locator('[data-act="'+act+'"]').first()

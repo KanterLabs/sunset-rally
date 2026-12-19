@@ -1,5 +1,5 @@
-export function connect(action, code, options, receive) {
-  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://')+location.host+'/play')
+export function connect(action, code, options, receive, path='/play') {
+  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://')+location.host+path)
   const watchdog = setTimeout(()=>ws.close(),8500)
   function send(type, data={}) {
     if (ws.readyState===WebSocket.OPEN) ws.send(JSON.stringify({type,...data}))

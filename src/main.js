@@ -10,6 +10,7 @@ import { projectMatch, createFlick, touchAim } from './game.js'
 import { connect } from './online.js'
 import { audio, sound, unlock } from './sound.js'
 
+if (location.pathname==='/') document.querySelector('#arcade-home').href='/arcade'
 const clock = () => performance.now()/1000
 const { $ } = ui
 const settings=loadProfile()
@@ -137,7 +138,7 @@ function join(code) {
   remote=connect(code?'join':'create',code,{id:settings.id,gear:settings.gear,rules:rules(settings)},onlineEvent)
 }
 async function copyInvite(link) {
-  const content = link ? location.origin+'/#'+room : room
+  const content = link ? location.origin+location.pathname+'#'+room : room
   try {
     await navigator.clipboard.writeText(content)
     if ($('#wait')) $('#wait').textContent = link?'Link copied!':'Code copied!'
@@ -199,7 +200,11 @@ const actions = {
   next:()=>chooseArena(settings.arena+1), prev:()=>chooseArena(settings.arena-1),
   skip:()=>{if(replayStart!==null)showResults()},
   home, help:ui.help, settings:()=>ui.settings(settings), back:ui.goBack, pause, resume,
-  mute:()=>{settings.audio=!settings.audio;syncSettings();save()},
+  mute:()=>{
+    settings.audio=!settings.audio
+    try {localStorage.setItem('arcade-audio',JSON.stringify({muted:!settings.audio}))} catch {}
+    syncSettings();save()
+  },
   audio:()=>{actions.mute();ui.settings(settings)},
   motion:()=>{settings.motion=!settings.motion;save();ui.settings(settings)},
   create:()=>join(), code:()=>copyInvite(false), copy:()=>copyInvite(true),
@@ -409,12 +414,14 @@ prepareCourt().then(()=>{
   ui.courtError()
 })
 syncSettings()
-const invite=location.hash.slice(1).toUpperCase()
-if (/^[A-Z2-9]{6}$/.test(invite)) {
-  // Keep the link usable if the renderer fails and we need to reload.
-  const clearInvite=()=>history.replaceState(null,'','/')
-  waitForCourt(()=>{
-    clearInvite()
-    join(invite)
-  },clearInvite)
+function handleInvite() {
+  const invite=location.hash.slice(1).toUpperCase()
+  if (mode || remote || !/^[A-Z2-9]{6}$/.test(invite)) return
+  // Leave the hash intact if the renderer fails so the invite can be retried.
+  const clearInvite=()=>history.replaceState(null,'',location.pathname)
+  const enter=()=>{clearInvite();join(invite)}
+  if (court) enter()
+  else waitForCourt(enter,clearInvite)
 }
+addEventListener('hashchange',handleInvite)
+handleInvite()

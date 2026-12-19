@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#080a24">
+<title>Air Hockey · KanterLabs Arcade</title>
+<link rel="icon" href="/alien.svg">
+<link rel="stylesheet" href="/src/hockey/style.css">
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<div id="table">
+ <canvas id="ice" aria-hidden="true"></canvas>
+ <canvas id="surface" aria-label="Air hockey table. Blue defends the near or left goal."></canvas>
+</div>
+<header>
+ <a id="back" href="/"><i data-i="ChevronLeft"></i> Arcade</a>
+ <button class="round" id="pause" aria-label="Pause" hidden><i data-i="Pause"></i></button>
+ <section id="scoreboard" hidden aria-label="Score">
+  <div class="blue"><span>You</span><b>0</b></div>
+  <div class="pink"><b>0</b><span>CPU</span></div>
+  <small id="rally">First to 7</small>
+ </section>
+ <div id="tools">
+  <button class="round" id="sound" aria-label="Mute sound"><i data-i="Volume2"></i></button>
+  <button class="round" id="options" aria-label="Settings"><i data-i="Settings"></i></button>
+ </div>
+</header>
+<main id="home">
+ <h1><img src="/src/hockey/logo.svg" width="600" height="314" alt="Air Hockey"></h1>
+ <section id="buttons">
+  <div class="levels" role="group" aria-label="CPU difficulty">
+   <button data-level="0">Easy</button><button data-level="1" aria-pressed="true">Normal</button><button data-level="2">Hard</button>
+  </div>
+  <button class="action hot" id="solo"><i data-i="Play"></i>Play vs CPU<i data-i="ChevronRight"></i></button>
+  <button class="action" id="multi"><i data-i="UsersRound"></i>Multiplayer<i data-i="ChevronRight"></i></button>
+  <button id="help"><i data-i="CircleHelp"></i>How to play</button>
+ </section>
+</main>
+<div id="round" hidden role="status"><strong></strong><span></span></div>
+<div id="tips" hidden></div>
+<dialog aria-labelledby="dialog-title"></dialog>
+<script type="module" src="/src/hockey/main.js"></script>
+</body>
+</html>

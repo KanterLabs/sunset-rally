@@ -5,7 +5,7 @@ import { preview } from 'vite'
 import assert from 'node:assert/strict'
 
 const local=process.env.TARGET?null:await preview({preview:{host:'127.0.0.1',port:0}})
-const target=process.env.TARGET||local.resolvedUrls.local[0]
+const target=process.env.TARGET||local.resolvedUrls.local[0]+'ping-pong/'
 const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']})
 const errors=[]
 const click=(p,action)=>p.locator('[data-act="'+action+'"]:visible').first().click()
