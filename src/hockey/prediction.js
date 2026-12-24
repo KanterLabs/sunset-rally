@@ -1,4 +1,7 @@
-import {copyTable,move,step,DT,clamp} from '../../shared/hockey.js'
+import {copyTable,move,step,DT,clamp,MALLET_SPEED} from '../../shared/hockey.js'
+import {point} from '../../shared/hockey-wire.js'
+
+const MAX_STEPS=36
 
 export function perspective(data,side) {
   if(!side)return data
@@ -24,7 +27,9 @@ function opponent(samples,time,fallback) {
 }
 export function predict(game,pending,cmd,now) {
   const sim=copyTable(game)
-  const frames=clamp(Math.round((now-game.now)/DT)+1,1,24)
+  // Keep local physics running across a slow update or a short stall.
+  // Beyond 200 ms wait for a real puck position before simulating further.
+  const frames=clamp(Math.round((now-game.now)/DT)+1,1,MAX_STEPS)
   let next=0
   for(let i=0;i<frames;i++) {
     const at=game.now+i*DT
@@ -58,22 +63,39 @@ export function prediction() {
     },
     input(game,cmd,remote,force=false) {
       const at=remote.now()
-      if(!force && (at-lastSent<.015 || prior&&cmd.x===prior.x&&cmd.y===prior.y&&cmd.held===prior.held))return
-      const action={...cmd,seq:++seq,round:game.round,at}
+      const coords=point(cmd.x,cmd.y)
+      const edge=force||!prior||prior.held!==cmd.held
+      const action={...cmd,seq:seq+1,round:game.round,at,age:Math.max(0,at-game.now)}
+      // Sample locally on every frame, even at 10 network updates/s. Group
+      // unsent samples under the next acknowledgement for replay only.
+      const last=pending.at(-1)
+      if(!last||last.x!==cmd.x||last.y!==cmd.y||last.held!==cmd.held) {
+        pending.push(action)
+        if(pending.length>64)pending.shift()
+      }
+      if(!edge&&(coords===prior.coords||remote.queued||at-lastSent<1/(game.rate||60)-.0015))return
       if(!remote.send('input',action,at))return
-      prior=action
+      seq=action.seq
+      prior={coords,held:cmd.held}
       lastSent=at
-      pending.push(action)
-      if(pending.length>32)pending.shift()
     },
     frame(game,cmd,remote,dt) {
       if(game.phase==='over')return game
       this.input(game,cmd,remote)
       if(game.phase==='goal')return game
       const now=remote.now(),view=predict(game,pending,cmd,now)
-      const far=opponent(samples,game.now+(now-samples.at(-1).received)-.034,view.players[1])
+      const delay=Math.max(.034,1/(game.rate||60)+.008)
+      const far=opponent(samples,game.now+(now-samples.at(-1).received)-delay,view.players[1])
       view.players[1]=corrected(previous?.players[1],far,dt,63)
-      view.players[0]=corrected(previous?.players[0],view.players[0],dt,130)
+      const before=previous?.players[0]
+      if(before&&now-game.now>MAX_STEPS*DT) {
+        // A prolonged stall freezes the puck. Keep tracking the finger
+        // locally without inventing any more collisions or points.
+        const dx=cmd.x-before.x,dy=(game.phase==='ready'?Math.max(1.36,cmd.y):cmd.y)-before.y
+        const k=Math.min(1,dt*MALLET_SPEED/(Math.hypot(dx,dy)||1))
+        view.players[0].x=before.x+dx*k
+        view.players[0].y=before.y+dy*k
+      } else view.players[0]=corrected(before,view.players[0],dt,130)
       view.puck=corrected(previous?.puck,view.puck,dt,95)
       previous=view
       return view

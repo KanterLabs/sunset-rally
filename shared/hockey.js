@@ -1,6 +1,7 @@
 // The CPU and the two-player server share this fixed-step table in rink units.
 // Player 0 is at positive y. A guest sees exactly the same rink turned 180°.
 export const W=5, H=8, R=.755, PUCK=.415, GOAL=1.85, DT=1/180, WIN=7
+export const MALLET_SPEED=28
 export const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n))
 export const target=(side,x,y)=>side?{x:-x,y:-y}:{x,y}
 const speed=(x,y)=>Math.hypot(x,y)
@@ -175,8 +176,8 @@ export function step(m,random=Math.random) {
     return
   }
   if (m.cpu!==null && m.phase==='live') opponent(m,random)
-  position(m.players[0],28)
-  position(m.players[1],m.cpu===null?28:[4.6,7.55,10.8][m.cpu])
+  position(m.players[0],MALLET_SPEED)
+  position(m.players[1],m.cpu===null?MALLET_SPEED:[4.6,7.55,10.8][m.cpu])
   if (m.phase==='ready') {
     m.players[0].y=Math.max(m.players[0].y,1.36)
     m.players[1].y=Math.min(m.players[1].y,-1.36)

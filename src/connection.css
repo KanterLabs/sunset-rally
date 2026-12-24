@@ -12,6 +12,7 @@
   text-shadow:none;
 }
 header #ping {position:absolute;top:100%;left:0}
+header #ping span:before {content:' · '}
 #ping[data-quality=Fair] {color:#ffe279}
 #ping[data-quality=Poor] {color:#ff96ad}
 #recovery {padding:26px 18px;text-align:center}
@@ -20,6 +21,8 @@ header #ping {position:absolute;top:100%;left:0}
 #recovery button {display:inline-block;background:#ffdf69;color:#1b1033;font:800 18px Barlow,sans-serif;border-radius:12px;padding:12px 24px}
 @media(max-width:440px) {
   header #ping {left:-10px;font-size:10px;padding:3px 4px}
+  header #ping span {display:block}
+  header #ping span:before {content:none}
 }
 @media(hover:hover) and (pointer:fine) {
   #ping {pointer-events:auto;cursor:help}

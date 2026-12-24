@@ -3,6 +3,7 @@ import {sound,unlock} from '../sound.js'
 import {connect} from '../online.js'
 import {resize,draw,layout,burst,setSprites,resetFX} from './rink.js'
 import {prediction,perspective} from './prediction.js'
+import {packMove,unpackTable} from '../../shared/hockey-wire.js'
 import {controls} from './input.js'
 import * as menu from './menu.js'
 
@@ -11,7 +12,9 @@ let game,mode,paused=false,finished=false,remote=null,seat=0,round=0,previous=0,
 let lastEvent=0,until=0,predictor,vote='',pending=null
 let demo=match(1)
 const playing=()=>!!game && !paused && !remote?.paused && !menu.open() && !finished
-const input=controls(playing,()=>mode==='local',unlock)
+const input=controls(playing,()=>mode==='local',unlock,()=>{
+  if(remote&&game&&!finished&&!remote.paused)predictor.input(game,input.read(0,0),remote,true)
+})
 const touch=matchMedia('(pointer:coarse)').matches
 function names(){
   const pair=mode==='local'?['Blue','Pink']:['You',mode==='cpu'?'CPU':'Rival']
@@ -115,7 +118,7 @@ function network(data) {
 }
 function join(code) {
   menu.connectPanel(home)
-  remote=connect(code?'join':'create',code,{},network,home,'/hockey')
+  remote=connect(code?'join':'create',code,{hockey:3},network,home,'/hockey',{packMove,unpackTable})
 }
 function comment(time){
   const e=game.event

@@ -2,7 +2,7 @@ import { R,W,H,clamp } from '../../shared/hockey.js'
 import { layout,locate } from './rink.js'
 
 // Each finger owns its seat until lift, even when crossing the center line.
-export function controls(active,local,unlock) {
+export function controls(active,local,unlock,chargeChanged) {
   const fingers=new Map(),keys=new Set()
   const commands=[{},{}]
   const field=document.getElementById('surface')
@@ -27,6 +27,7 @@ export function controls(active,local,unlock) {
     field.setPointerCapture(e.pointerId)
     fingers.set(e.pointerId,i)
     aim(e,i,true)
+    if(i===0)chargeChanged()
   }
   field.onpointermove=e=>{
     if (!active()) return
@@ -40,19 +41,27 @@ export function controls(active,local,unlock) {
     fingers.delete(e.pointerId)
     if(e.type==='pointerup') aim(e,i,false)
     commands[i].held=false
+    if(i===0)chargeChanged()
   }
   field.onpointerup=field.onpointercancel=field.onlostpointercapture=lift
   window.addEventListener('keydown',e=>{
     if(e.repeat || !active() || !bindings.some(a=>a.includes(e.code)))return
     e.preventDefault();keys.add(e.code)
     unlock()
+    if(e.code==='Space')chargeChanged()
   })
-  window.addEventListener('keyup',e=>keys.delete(e.code))
+  window.addEventListener('keyup',e=>{
+    if(keys.delete(e.code)&&e.code==='Space')chargeChanged()
+  })
   function release() {
     keys.clear();fingers.clear()
     for(const p of commands)p.held=false
   }
-  window.addEventListener('blur',release)
+  window.addEventListener('blur',()=>{
+    const held=commands[0].held||keys.has('Space')
+    release()
+    if(held)chargeChanged()
+  })
   function read(i,dt) {
     const [l,r,u,d,power]=bindings[i]
     const dx=Number(keys.has(r))-Number(keys.has(l)),dy=Number(keys.has(d))-Number(keys.has(u))

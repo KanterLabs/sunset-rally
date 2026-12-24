@@ -14,6 +14,7 @@
     "test:touch": "node tests/touch.js",
     "test:reconnect": "node tests/reconnect-browser.js",
     "test:eights": "node tests/eights-browser.js",
+    "test:link": "node tests/hockey-link.js",
     "test:hockey": "node tests/hockey-browser.js"
   },
   "dependencies": {

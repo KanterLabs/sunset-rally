@@ -63,7 +63,11 @@ The online badge shows your estimated round-trip time to the game server and rat
 
 If a connection drops, leave the tab open. Once the server detects the interruption, it freezes the room and reserves the disconnected seat for 20 seconds. When all players are connected, a three-second countdown precedes play. Start a fresh hold after the countdown. Leaving the room, navigating away, closing the tab or reloading ends your session. The rejoin key stays in memory and is never part of the invitation. Recovery needs all browsers to use the current protocol.
 
-Air Hockey runs at 180 physics steps per second with a target of 60 binary table updates per second plus immediate event updates. The browser replays unconfirmed inputs and predicts short mallet and puck movements. The server can replay up to 14 steps of free movement for delayed commands, stopping at collisions and changes of play. Ping Pong previews your swing and ball path immediately. Both games use bounded timing compensation, and only the server confirms hits, points and results. Predictions may adjust as updates arrive.
+Air Hockey keeps physics at 180 steps per second. The Hz number next to your ping is your target network update rate. Each player starts at 15 Hz. The server adjusts each connection independently between 10, 15, 20, 30 and 60 Hz as latency, jitter and queued traffic change. A slower connection can drop a tier quickly and climbs back gradually. Hits, goals, charge releases and recovery bypass the normal schedule.
+
+Your browser samples movement every animation frame. It keeps the latest target when the socket is busy and predicts up to 200 ms of puck motion. During longer stalls your mallet still follows your finger. The server can replay up to 14 steps of free movement for delayed commands, stopping at collisions and changes of play. Ping Pong previews your swing and ball path immediately. Both games use bounded timing compensation, and only the server confirms hits, points and results. Predictions may adjust as updates arrive.
+
+Current Air Hockey clients negotiate compact binary messages. Ordinary controls take 11 bytes and table updates take 26–61 bytes before transport overhead. Active players bundle clock checks into these messages. Idle or paused clients still check their connection separately. The server continues to support older clients in the same room.
 
 ## Run locally
 
@@ -77,6 +81,7 @@ Run `npm test` for match rules, physics and asset delivery. Install the Playwrig
 
 - Run `npm run build && npm run test:eights` for complete CPU, pass-and-play and online hands, invites, reconnection, rematches and records. Set WEBKIT=1 to run with WebKit. Run `node tests/eights-group.js` for a full eight-player game with separate browser contexts.
 - Run `npm run build && npm run test:hockey` for launcher navigation, input and pause, multi-touch, synchronized online play, mirrored scores, rematches and records. The test writes screenshots and a JSON receipt in `test-results/arcade/` or the ARTIFACTS directory.
+- Run `npm run test:link` for a two-player Air Hockey traffic check over real WebSockets. Locally it simulates a 24 kbps link in each direction for one player, adding jitter and short stalls. Set KBPS to change the limit. With TARGET set, both players use the ordinary connection unless KBPS is supplied. Reported byte counts exclude transport headers.
 
 - Run `npm run build && npm run test:reconnect` with the launcher root as TARGET to exercise jitter, a dropped socket, frozen scores, countdown, resumed play and leaving during recovery in both games.
 - Run `npm run build && npm run test:startup` to check the menu during a delayed renderer download, early Play clicks, saved courts, portrait resizing and invite recovery after a failed download.

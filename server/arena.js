@@ -11,8 +11,9 @@ const gameTime=(r,t)=>(r.frozen??t)-r.delay
 function write(ws,data,replaceable=false) {
   if(ws?.readyState!==WebSocket.OPEN)return
   if(ws.bufferedAmount>65536)return ws.terminate()
-  if(replaceable&&ws.bufferedAmount>2048)return
+  if(replaceable&&ws.bufferedAmount>(ws.seat?.compact?0:2048))return
   ws.send(data instanceof ArrayBuffer?data:JSON.stringify(data))
+  return true
 }
 export const send=(seat,data,replaceable)=>write(seat.ws,data,replaceable)
 export const broadcast=(r,data)=>r.players.forEach(p=>send(p,data))
@@ -94,7 +95,12 @@ export function installArena(server,hosts,game) {
   }
   function ping(ws,t) {
     ws.pingAt=t
-    ws.ping(String(t))
+    if(ws.seat.compact) {
+      const stamp=Buffer.alloc(4)
+      stamp.writeUInt32LE(Math.round(t*1000)>>>0)
+      ws.pingStamp=stamp
+    } else ws.pingStamp=Buffer.from(String(t))
+    ws.ping(ws.pingStamp)
   }
   function attach(ws,r,p) {
     if(p.ws) {
@@ -105,7 +111,8 @@ export function installArena(server,hosts,game) {
     ws.seat=p
     p.ws=ws
     p.meter=latencyMeter()
-    if(p.modern)send(p,{type:'session',code:r.code,token:p.token,side:p.index})
+    if(p.modern)send(p,{type:'session',code:r.code,token:p.token,side:p.index,
+      ...(p.compact?{hockey:3,now:gameTime(r,clock())}:{})})
     ping(ws,clock())
   }
   function seat(ws,r,a) {
@@ -159,7 +166,7 @@ export function installArena(server,hosts,game) {
     ws.on('close',code=>dropped(ws,code))
     ws.lastSeen=clock()
     ws.on('pong',payload=>{
-      if(!ws.seat||ws.pingAt==null||payload.toString()!==String(ws.pingAt))return
+      if(!ws.seat||ws.pingAt==null||!payload.equals(ws.pingStamp))return
       ws.lastSeen=clock()
       ws.seat.meter.sample(ws.lastSeen-ws.pingAt)
       ws.pingAt=null
@@ -172,7 +179,10 @@ export function installArena(server,hosts,game) {
       last=t
       if(tokens<0)return ws.close(1008)
       let a
-      try {a=binary?decodeAction(data,hockey):JSON.parse(data)}
+      try {
+        if(binary&&ws.seat?.compact)a=game.decode(data,gameTime(ws.seat.room,t))
+        else a=binary?decodeAction(data,hockey):JSON.parse(data)
+      }
       catch {return ws.close(1003)}
       if(!a||typeof a.type!=='string')return
       const p=ws.seat

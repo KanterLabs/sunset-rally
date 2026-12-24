@@ -8,6 +8,7 @@ import {installHockey} from '../server/hockey.js'
 import {installEights} from '../server/eights.js'
 import {choose} from '../shared/eights.js'
 import {decodeState,encodeAction} from '../shared/wire.js'
+import {packMove,unpackTable} from '../shared/hockey-wire.js'
 
 async function arena(t,path) {
   const server=createServer()
@@ -26,7 +27,19 @@ async function arena(t,path) {
     const ws=new WebSocket('ws://'+host+path,{origin})
     clients.push(ws)
     const frames=[]
-    ws.on('message',(wire,binary)=>frames.push(binary?decodeState(wire):JSON.parse(wire)))
+    let side,table
+    ws.on('message',(wire,binary)=>{
+      if(!binary) {
+        const data=JSON.parse(wire)
+        if(data.hockey===3)side=data.side
+        frames.push(data)
+      } else if(side==null)frames.push(decodeState(wire))
+      else {
+        const now=performance.now()/1000
+        table=unpackTable(wire,side,now,table,now)
+        frames.push(table)
+      }
+    })
     await once(ws,'open')
     return {
       ws,frames,
@@ -43,6 +56,34 @@ async function arena(t,path) {
     }
   }
 }
+
+test('compact hockey and v2 share a table, including rejoin, timed presses and releases',async t=>{
+  const connect=await arena(t,'/hockey')
+  const a=await connect(),b=await connect()
+  a.send({type:'create',version:2})
+  const {code}=await a.read('created')
+  b.send({type:'join',version:2,hockey:3,code})
+  const {token,hockey}=await b.read('session')
+  assert.equal(hockey,3)
+  const initial=await b.read('state')
+  assert.equal(initial.rate,15)
+  const cmd={x:2,y:5,age:.05,held:true,seq:1,round:1}
+  b.send(packMove(cmd,initial.now,performance.now()/1000))
+  const pressed=await b.read('state',s=>s.echo)
+  assert(pressed.players[1].held)
+  const mirror=await a.read('state',s=>s.ack[1]===1)
+  assert.equal(mirror.players[1].tx,-2)
+  b.send(packMove({...cmd,seq:2,held:false},pressed.now))
+  assert(!(await b.read('state',s=>s.ack[1]===2)).players[1].held)
+  b.ws.terminate()
+  await a.read('recovery')
+  const c=await connect()
+  c.send({type:'resume',code,token})
+  assert.equal((await c.read('session')).hockey,3)
+  assert.equal((await c.read('state')).ack[1],2)
+  c.send({type:'leave'})
+  await a.read('left')
+})
 
 for(const path of ['/hockey','/play']) {
   test(path+' rejects foreign origins and accepts a legacy JSON peer',async t=>{

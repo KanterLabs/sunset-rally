@@ -14,12 +14,18 @@ export function connectionUI(hockey,leave) {
   document.body.append(dialog)
   let timer
   return {
-    quality(meter,peer) {
+    quality(meter,peer,rate) {
       const {rtt,jitter}=meter
       const quality=rtt>.18||jitter>.06?'Poor':rtt>.1||jitter>.025?'Fair':'Good'
       ping.dataset.quality=quality
       ping.textContent=quality+' · '+Math.round(rtt*1000)+' ms'
-      ping.title='Your round trip'+(peer?' · Friend '+Math.round(peer*1000)+' ms':'')
+      if(rate) {
+        const target=document.createElement('span')
+        target.textContent=rate+' Hz'
+        ping.append(target)
+      }
+      ping.title='Your round trip'+(peer?' · Friend '+Math.round(peer*1000)+' ms':'')+
+        (rate?' · Target '+rate+' updates per second':'')
       ping.hidden=false
     },
     pause(own,countdown) {
