@@ -1,0 +1,40 @@
+/* The same illustrated title and hand of eights on the arcade poster and menu. */
+.ce-title,.zeus-scene{position:relative;display:block;isolation:isolate;line-height:1;width:1em}
+.ce-title{height:.545em;transform:rotate(-5deg);margin:0;text-align:center}
+.ce-title strong{
+ display:block;position:absolute;width:100%;font:900 italic .242em/.89 Barlow,sans-serif;
+ left:0;top:17%;color:#fff6d8;letter-spacing:-.041em;
+ paint-order:stroke fill; -webkit-text-stroke:.078em #081947;
+ text-shadow:0 .042em #bbdaff,0 .077em #739bee,0 .12em #071344,.027em .14em #071344;
+}
+.ce-title strong:last-child{top:53%;font-size:.244em;color:#ffda39;
+ text-shadow:0 .043em #ffb220,0 .084em #ed791c,0 .125em #0a1546,.024em .16em #071439}
+.ce-title small{
+ position:absolute;left:23%;top:0;width:54%;height:19%;display:flex;align-items:center;justify-content:center;
+ color:#fff8c5;text-shadow:0 .05em #102a7e;background:linear-gradient(#318fff,#1644bc);
+ border:.07em solid #071b54;transform:skew(-12deg);border-radius:.26em;
+ font:800 .049em/1 Barlow,sans-serif;letter-spacing:.18em;text-indent:.18em;
+ box-shadow:inset 0 0 0 .075em #91d7ff,0 .06em #091959;
+}
+.ce-title small:before,.ce-title small:after{content:'★';color:#ffda39;letter-spacing:0;font-size:.87em;margin:0 .47em;text-indent:0}
+.zeus-scene{height:.8em}
+.zeus-scene .big-card{
+ position:absolute;display:block;width:32%;height:58%;padding:.021em;
+ background:linear-gradient(120deg,#fff,#ffefd7);border:.009em solid #111b50;
+ border-radius:.033em;box-shadow:inset 0 0 0 .008em #fff,0 .009em #678bc6,0 .017em .013em #0c1747a3;
+ transform:rotate(-21deg);left:8%;top:20%;color:#ee354e;
+}
+.zeus-scene .big-card:before{content:'';position:absolute;inset:.021em;border:.0035em solid;border-radius:.015em;opacity:.48}
+.zeus-scene .big-card b,.zeus-scene .big-card i{font:800 .09em/1 Barlow;position:absolute;left:10%;top:6%}
+.zeus-scene .big-card i{font-size:.057em;top:24%;left:11%;font-style:normal}
+.zeus-scene .big-card:nth-child(2){left:59%;transform:rotate(19deg);top:17%;color:#164bc1}
+.zeus-scene .big-card:nth-child(2) b,.zeus-scene .big-card:nth-child(2) i{left:auto;right:10%}
+.zeus-scene .big-card em{font-family:Georgia,serif;font-size:.21em;line-height:1;position:absolute;left:20%;top:25%;font-style:normal}
+.zeus-scene img.bun{
+ position:absolute;display:block;left:21%;bottom:1.7%;width:58%;height:auto;
+ filter:drop-shadow(.008em .017em .008em #06143f80);transform-origin:center bottom
+}
+.zeus-scene .shine{color:#fff58b;position:absolute;font-size:.09em;line-height:1;text-shadow:0 0 .22em #ffc443}
+.shine:nth-last-child(3){left:16%;top:4%}
+.shine:nth-last-child(2){right:22%;top:-1%;scale:.7}
+.shine:last-child{left:5%;top:61%;scale:.6}

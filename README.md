@@ -1,6 +1,19 @@
 # KanterLabs Arcade
 
-Open the launcher at `/` and choose a game. Both games run without accounts. Each supports CPU matches, two people on one device, and shareable online rooms. The trophy opens records for this browser. The launcher loads artwork and controls first and leaves the game engines until you choose.
+Open the launcher at `/` and choose a game. All three games run without accounts. Each supports CPU matches, shared-device play and online rooms. Crazy Eights supports 1–8 players. Ping Pong and Air Hockey support 1–2. The trophy opens records for this browser. The launcher loads artwork and controls first and leaves the game engines until you choose.
+
+## Cranford Crazy Eights
+
+Open `/crazy-eights/` and choose **Play vs Zeus** or **Multiplayer**. Tap Zeus to give him a little love. For a single player, Zeus is your opponent. Groups of 2–8 can play online or share one device.
+
+- Choose **Pass & play** and select the number of people. Hand over the device while the cards are hidden.
+- For online games, create a room and share the invite link or six-character code. Once everyone joins, the host chooses **Deal cards**. The server sends each player only their own cards and public table information. New players cannot join mid-hand.
+- At group tables, the gold seat shows whose turn it is. If someone leaves and at least two human players remain, Zeus takes over that hand. The remaining players can vote to play another hand together.
+
+- Two players start with seven cards each. Three to eight players start with five each. Empty your hand to win. Play a raised card matching the active suit or the top rank. Use the arrow keys and Enter, or tap a card. Swipe through longer hands.
+- An eight lets you choose the next suit. A jack skips the next player. A two makes the next player draw two and lose their turn. Playing your last card ends the hand immediately.
+- If nothing matches, draw one card with **Draw** or D. Play it if possible, otherwise the turn passes. The discard pile recycles under the top card. If nobody can draw or play, the smallest hand wins. A tie for smallest hand ends in a draw.
+- The first turn rotates on rematches. Records include wins and best winning streak for this browser, counting Player 1 in pass and play.
 
 ## Air Hockey
 
@@ -46,22 +59,23 @@ Progress, loadout, and a random player identifier live in local browser storage.
 
 ## Online play and connection quality
 
-The online badge shows your estimated round-trip time to the game server and rates the connection using latency and jitter. Hover over the badge with a mouse to check your friend's ping. The game continually adjusts its clock to the server. Both games adapt rendering resolution when frames are slow, targeting 60 FPS without scaling pointer coordinates or the timing ring.
+The online badge shows your estimated round-trip time to the game server and rates the connection using latency and jitter. In two-player rooms, hover over the badge with a mouse to check your friend's ping. The game continually adjusts its clock to the server. Ping Pong and Air Hockey adapt rendering resolution when frames are slow, targeting 60 FPS without scaling pointer coordinates or the timing ring.
 
-If a connection drops, leave the tab open. Once the server detects the interruption, it freezes the room and reserves the disconnected seat for 20 seconds. When both players are connected, a three-second countdown precedes play. Start a fresh hold after the countdown. Leaving the room, navigating away, closing the tab or reloading ends your session. The rejoin key stays in memory and is never part of the invitation. Recovery needs both browsers to use the current protocol.
+If a connection drops, leave the tab open. Once the server detects the interruption, it freezes the room and reserves the disconnected seat for 20 seconds. When all players are connected, a three-second countdown precedes play. Start a fresh hold after the countdown. Leaving the room, navigating away, closing the tab or reloading ends your session. The rejoin key stays in memory and is never part of the invitation. Recovery needs all browsers to use the current protocol.
 
 Air Hockey runs at 180 physics steps per second with a target of 60 binary table updates per second plus immediate event updates. The browser replays unconfirmed inputs and predicts short mallet and puck movements. The server can replay up to 14 steps of free movement for delayed commands, stopping at collisions and changes of play. Ping Pong previews your swing and ball path immediately. Both games use bounded timing compensation, and only the server confirms hits, points and results. Predictions may adjust as updates arrive.
 
 ## Run locally
 
-Use Node.js 22.12 or newer. Run `npm ci` and `npm run dev` to develop. For production, use `npm run build` followed by `npm start`. The production server defaults to http://127.0.0.1:8080 and serves Ping Pong at the WebSocket path `/play` and Air Hockey at `/hockey`. Set BIND and PORT to change the listening address. Set PUBLIC_HOST only behind HTTPS with the original Host header preserved. Optionally set LEGACY_HOST to serve Ping Pong at the root of the original host. Browser storage stays on the origin where the record was earned.
+Use Node.js 22.12 or newer. Run `npm ci` and `npm run dev` to develop. For production, use `npm run build` followed by `npm start`. The production server defaults to http://127.0.0.1:8080 and serves Ping Pong at the WebSocket path `/play`, Air Hockey at `/hockey` and Crazy Eights at `/eights`. Set BIND and PORT to change the listening address. Set PUBLIC_HOST only behind HTTPS with the original Host header preserved. Optionally set LEGACY_HOST to serve Ping Pong at the root of the original host. Browser storage stays on the origin where the record was earned.
 
 The menu works while Three.js loads in the background. The production build precompresses larger text assets with Brotli and gzip. Browsers can revalidate the page and reuse unchanged files with hashed names.
 
 ## Verify
 
-Run `npm test` for match rules, physics and asset delivery. Install the Playwright Chromium runtime with `npx playwright install chromium` if needed. Set TARGET to the game URL including its trailing slash for Ping Pong tests, or the launcher root for the Hockey test.
+Run `npm test` for match rules, physics and asset delivery. Install the Playwright Chromium runtime with `npx playwright install chromium` if needed. Set TARGET to the game URL including its trailing slash for Ping Pong tests, or the launcher root for the Air Hockey and Crazy Eights tests.
 
+- Run `npm run build && npm run test:eights` for complete CPU, pass-and-play and online hands, invites, reconnection, rematches and records. Set WEBKIT=1 to run with WebKit. Run `node tests/eights-group.js` for a full eight-player game with separate browser contexts.
 - Run `npm run build && npm run test:hockey` for launcher navigation, input and pause, multi-touch, synchronized online play, mirrored scores, rematches and records. The test writes screenshots and a JSON receipt in `test-results/arcade/` or the ARTIFACTS directory.
 
 - Run `npm run build && npm run test:reconnect` with the launcher root as TARGET to exercise jitter, a dropped socket, frozen scores, countdown, resumed play and leaving during recovery in both games.

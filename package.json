@@ -13,6 +13,7 @@
     "test:startup": "node tests/startup.js",
     "test:touch": "node tests/touch.js",
     "test:reconnect": "node tests/reconnect-browser.js",
+    "test:eights": "node tests/eights-browser.js",
     "test:hockey": "node tests/hockey-browser.js"
   },
   "dependencies": {

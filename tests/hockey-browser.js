@@ -154,7 +154,7 @@ try {
   await p.keyboard.press('Escape')
   await p.click('#back')
   await p.click('#records')
-  assert.equal(await p.locator('#stats section:last-child strong').first().textContent(),'1')
+  assert.equal(await p.locator('#stats [data-record="hockey-v1"] strong').first().textContent(),'1')
   assert.deepEqual(errors,[])
   check('Mirrored final scores, two-party rematch, disconnect and saved match count passed')
   await writeFile(artifacts+'/browser.json',JSON.stringify({revision,evidence,first,second,errors},null,2)+'\n')

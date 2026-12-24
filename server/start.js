@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
 import { loadAssets, serveAsset } from './assets.js'
+import { installEights } from './eights.js'
 import { installHockey } from './hockey.js'
 import { installRooms } from './rooms.js'
 
@@ -22,7 +23,7 @@ const server = createServer((req,res)=>{
     res.writeHead(200, {'Content-Type':'text/plain','Cache-Control':'no-store'}).end('ready\n')
     return
   }
-  if (url==='/air-hockey' || url==='/ping-pong') {
+  if (url==='/crazy-eights' || url==='/air-hockey' || url==='/ping-pong') {
     return res.writeHead(308,{Location:req.url.replace(url,url+'/')}).end()
   }
   const legacy=LEGACY_HOST && req.headers.host===LEGACY_HOST
@@ -33,7 +34,8 @@ const server = createServer((req,res)=>{
   const asset = assets.get(page.endsWith('/') ? page+'index.html' : page)
   serveAsset(req,res,asset)
 })
-server.on('upgrade',(req,socket)=>{ if (req.url !== '/play' && req.url !== '/hockey') socket.destroy() })
+server.on('upgrade',(req,socket)=>{ if (req.url !== '/eights' && req.url !== '/play' && req.url !== '/hockey') socket.destroy() })
 installRooms(server,hosts)
+installEights(server,hosts)
 installHockey(server,hosts)
 server.listen(Number(process.env.PORT || 8080),process.env.BIND || '127.0.0.1')

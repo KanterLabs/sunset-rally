@@ -41,6 +41,31 @@ export function installArena(server,hosts,game) {
       p.ws=null
     }
   }
+  // Group card tables admit players until the host deals. A guest leaving
+  // the lobby frees a seat. During play a bot can keep a larger table going.
+  const available=p=>p.ws||p.bot
+  function depart(r,p,t) {
+    if(!game.lobby||r.players.length===1||(r.game&&r.players.filter(s=>!s.bot).length<=2))
+      return end(r,p)
+    if(p.ws) {
+      p.ws.seat=null
+      p.ws.close(1000)
+      p.ws=null
+    }
+    if(!r.game) {
+      r.players.splice(p.index,1)
+      r.players.forEach((s,i)=>s.index=i)
+      return game.lobby(r,t)
+    }
+    p.bot=true
+    p.token=null
+    if(r.frozen!=null&&r.players.every(available)) {
+      r.deadline=null
+      r.resumeAt=t+COUNTDOWN
+      status(r,t)
+    }
+    game.replace(r,p,gameTime(r,t))
+  }
   function status(r,t) {
     broadcast(r,{type:'recovery',now:gameTime(r,t),countdown:r.resumeAt?COUNTDOWN:null})
   }
@@ -59,8 +84,13 @@ export function installArena(server,hosts,game) {
     p.ws=null
     ws.seat=null
     const r=p.room
-    if(code===1001||!r.players.every(s=>s.modern))return end(r,p)
-    freeze(r,clock())
+    const t=clock()
+    if(code===1001||!r.players.every(s=>s.modern))return depart(r,p,t)
+    if(game.lobby&&!r.game) {
+      p.expires=t+REJOIN
+      return game.lobby(r,t)
+    }
+    freeze(r,t)
   }
   function ping(ws,t) {
     ws.pingAt=t
@@ -71,6 +101,7 @@ export function installArena(server,hosts,game) {
       p.ws.seat=null
       p.ws.terminate()
     }
+    p.expires=null
     ws.seat=p
     p.ws=ws
     p.meter=latencyMeter()
@@ -84,19 +115,20 @@ export function installArena(server,hosts,game) {
     attach(ws,r,p)
   }
   function reopen(ws,r,a,t) {
-    const p=r?.players.find(s=>s.modern && s.token===a.token)
-    if(!p || (r.deadline&&t>=r.deadline))return write(ws,{type:'expired'})
+    const p=r?.players.find(s=>!s.bot&&s.modern&&s.token===a.token)
+    if(!p || (p.expires&&t>=p.expires) || (r.deadline&&t>=r.deadline))return write(ws,{type:'expired'})
     // Rebinding can beat the close callback on the old connection.
-    if(p.ws) {
+    if(p.ws&&(!game.lobby||r.game)) {
       if(!r.players.every(s=>s.modern))return write(ws,{type:'expired'})
       freeze(r,t)
     }
     attach(ws,r,p)
     if(!r.game) {
+      if(game.lobby)return game.lobby(r,t)
       r.deadline=r.frozen=null
       return send(p,{type:'created',code:r.code,now:t})
     }
-    if(r.players.every(player=>player.ws)) {
+    if(r.players.every(available)) {
       r.deadline=null
       r.resumeAt=t+COUNTDOWN
     }
@@ -111,13 +143,15 @@ export function installArena(server,hosts,game) {
       game.configure?.(r,a)
       rooms.set(code,r)
       seat(ws,r,a)
+      if(game.lobby)return game.lobby(r,t)
       return write(ws,{type:'created',code})
     }
     const r=rooms.get(a.code)
     if(a.type==='resume')return reopen(ws,r,a,t)
-    if(a.type!=='join'||!r||r.players.length!==1||!r.players[0].ws)
+    if(a.type!=='join'||!r||r.game||r.players.length>=(game.maxSeats||2)||!r.players[0].ws)
       return write(ws,{type:'unavailable'})
     seat(ws,r,a)
+    if(game.lobby)return game.lobby(r,t)
     game.begin(r,t)
   }
   sockets.on('connection',ws=>{
@@ -144,18 +178,30 @@ export function installArena(server,hosts,game) {
       const p=ws.seat
       if(!p)return entry(ws,a,t)
       const r=p.room,now=gameTime(r,t)
-      if(a.type==='leave')return end(r,p)
+      if(a.type==='leave')return depart(r,p,t)
       if(a.type==='probe'&&Number.isFinite(a.at)) {
-        const other=r.players[1-p.index]
+        const other=r.players.length===2?r.players[1-p.index]:null
         return send(p,{type:'echo',at:a.at,now,peer:other?.meter.rtt||0,frozen:r.frozen!=null})
       }
+      if(!r.game&&game.lobby&&a.type==='deal'&&p.index===0&&r.players.length>=2&&r.players.every(available))
+        return game.begin(r,now)
       if(r.game&&r.frozen==null)game.action(r,p,a,now)
     })
   })
   const update=setInterval(()=>{
     const t=clock()
     for(const r of rooms.values()) {
-      if((r.deadline&&t>=r.deadline)||(!r.game&&t-r.created>900)||
+      if(game.lobby&&!r.game) {
+        for(const p of r.players.filter(s=>s.expires&&t>=s.expires))depart(r,p,t)
+      }
+      if(r.deadline&&t>=r.deadline) {
+        for(const p of r.players.filter(s=>!available(s))) {
+          depart(r,p,t)
+          if(!rooms.has(r.code))break
+        }
+        continue
+      }
+      if((!r.game&&t-r.created>900)||
           (r.game&&hockey&&t-r.start>1800)) {end(r);continue}
       if(!r.game)continue
       if(r.frozen!=null) {
@@ -167,7 +213,7 @@ export function installArena(server,hosts,game) {
       }
       game.tick(r,gameTime(r,t))
     }
-  },hockey?4:10)
+  },game.interval??(hockey?4:10))
   const heartbeat=setInterval(()=>{
     const t=clock()
     for(const ws of sockets.clients) {

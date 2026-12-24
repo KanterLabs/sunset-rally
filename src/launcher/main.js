@@ -52,10 +52,10 @@ $('#sound').onclick=()=>{
 }
 $('#records').onclick=()=>{
   blip(420)
-  $('#stats').innerHTML=[['Sunset Rally','sunset-v1'],['Air Hockey','hockey-v1']].map(([game,key])=>{
+  $('#stats').innerHTML=[['Sunset Rally','sunset-v1'],['Air Hockey','hockey-v1'],['Crazy Eights','eights-v1']].map(([game,key])=>{
     const {games,wins,best}=read(key)
-    return '<section><b>'+game+'</b><div>'+
-      [['Games',games],['Wins',wins],['Best rally',best]].map(([label,n])=>'<span>'+label+'<strong>'+ (Number(n)||0)+'</strong></span>').join('')+
+    return '<section data-record="'+key+'"><b>'+game+'</b><div>'+
+      [['Games',games],['Wins',wins],[key==='eights-v1'?'Best streak':'Best rally',best]].map(([label,n])=>'<span>'+label+'<strong>'+ (Number(n)||0)+'</strong></span>').join('')+
       '</div></section>'
   }).join('')
   $('dialog').showModal()
@@ -66,7 +66,9 @@ const choices=[...document.querySelectorAll('nav a')]
 addEventListener('keydown',e=>{
   if($('dialog').open || e.metaKey || e.altKey || e.ctrlKey || !e.key.startsWith('Arrow'))return
   e.preventDefault()
-  const i=['ArrowRight','ArrowDown'].includes(e.key)?1:0
+  const direction=['ArrowRight','ArrowDown'].includes(e.key)?1:-1
+  const current=choices.indexOf(document.activeElement)
+  const i=current<0?(direction>0?1:0):(current+direction+choices.length)%choices.length
   choices[i].focus(); blip(i?560:440)
 })
 choices.forEach((a,i)=>a.addEventListener('pointerdown',()=>blip(i?560:440)))

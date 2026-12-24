@@ -5,12 +5,15 @@ import {once} from 'node:events'
 import {WebSocket} from 'ws'
 import {installRooms} from '../server/rooms.js'
 import {installHockey} from '../server/hockey.js'
+import {installEights} from '../server/eights.js'
+import {choose} from '../shared/eights.js'
 import {decodeState,encodeAction} from '../shared/wire.js'
 
 async function arena(t,path) {
   const server=createServer()
   installRooms(server)
   installHockey(server)
+  installEights(server)
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   const host='127.0.0.1:'+server.address().port
@@ -120,3 +123,74 @@ for(const path of ['/hockey','/play']) {
     await a.read('left')
   })
 }
+
+test('Crazy Eights keeps server hands private and rejects replayed turns and unowned cards',async t=>{
+  const connect=await arena(t,'/eights')
+  await assert.rejects(connect('http://example.invalid'))
+  const a=await connect(),b=await connect()
+  a.send({type:'create',version:2})
+  const {code}=await a.read('created')
+  b.send({type:'join',code,version:2})
+  await a.read('created',d=>d.seats.length===2)
+  a.send({type:'deal'})
+  const hands=await Promise.all([a,b].map(p=>p.read('state')))
+  for(const [i,state] of hands.entries()) {
+    assert.equal(state.side,i)
+    assert.equal(state.hand.length,7)
+    assert.deepEqual(Object.keys(state).sort(),['active','bots','counts','drawCount','event','hand','now','round',
+      'seq','side','top','turn','type','votes','winner'])
+    assert.deepEqual(state.counts,[7,7])
+    assert.equal(state.top,hands[1-i].top)
+  }
+  assert.equal(new Set(hands.flatMap(s=>s.hand)).size,14)
+  b.send({type:'draw',round:1,seq:0})
+  a.send({type:'play',round:1,seq:0,card:hands[1].hand[0]})
+  const move=choose(hands[0])
+  a.send(move)
+  a.send(move)
+  const [first,other]=await Promise.all([a,b].map(p=>p.read('state')))
+  assert.equal(first.seq,1)
+  assert.equal(first.event.side,0)
+  assert.equal(first.event.type,move.type)
+  assert.equal(other.counts[0],first.hand.length)
+  assert.equal(first.counts[1],other.hand.length)
+  assert.deepEqual(other.event,first.event)
+  assert.equal(other.event.card,move.card)
+  a.send({type:'probe',at:1})
+  await a.read('echo')
+  assert(!a.frames.some(f=>f.type==='state'))
+  b.send({type:'leave'})
+  await a.read('left')
+})
+
+test('eight seats require the host to deal, reject a ninth, continue when the first player leaves',async t=>{
+  const connect=await arena(t,'/eights')
+  const players=await Promise.all(Array.from({length:9},()=>connect()))
+  const [host,guest]=players
+  host.send({type:'create',version:2})
+  const {code}=await host.read('created')
+  for(const [i,p] of players.slice(1,8).entries()) {
+    p.send({type:'join',version:2,code})
+    await host.read('created',frame=>frame.seats.length===i+2)
+  }
+  guest.send({type:'deal'})
+  guest.send({type:'probe',at:5})
+  await guest.read('echo')
+  assert(!guest.frames.some(f=>f.type==='state'))
+  players[8].send({type:'join',version:2,code})
+  await players[8].read('unavailable')
+  host.send({type:'deal'})
+  const states=await Promise.all(players.slice(0,8).map(p=>p.read('state')))
+  assert.equal(new Set(states.flatMap(s=>s.hand)).size,40)
+  assert.deepEqual(states[0].counts,Array(8).fill(5))
+  assert.equal(states[0].drawCount,11)
+  assert(states.every((s,i)=>s.side===i&&s.top===states[0].top&&s.hand.length===5))
+  host.send({type:'leave'})
+  const bot=await guest.read('state',s=>s.bots[0])
+  assert.deepEqual(bot.hand,states[1].hand)
+  const after=await guest.read('state',s=>s.seq===1)
+  assert.equal(after.event.side,0)
+  assert.equal(after.bots[0],true)
+  players[8].send({type:'join',version:2,code})
+  await players[8].read('unavailable')
+})

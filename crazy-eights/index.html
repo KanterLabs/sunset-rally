@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#081955">
+<meta name="robots" content="noindex,nofollow">
+<title>Cranford Crazy Eights · KanterLabs Arcade</title>
+<link rel="icon" href="/src/eights/zeus.svg">
+<link rel="stylesheet" href="/src/eights/style.css">
+</head>
+<body>
+<header id="bar">
+ <a id="arcade" href="/"><i data-i="ChevronLeft"></i>Arcade</a>
+ <button id="leave" class="icon" aria-label="Game menu" hidden><i data-i="Menu"></i></button>
+ <div id="telemetry"></div>
+ <button id="records" class="icon" aria-label="My records"><i data-i="Trophy"></i></button>
+ <button id="rules" class="icon" aria-label="How to play"><i data-i="CircleHelp"></i></button>
+</header>
+<main id="home">
+ <h1 class="ce-title"><small>CRANFORD</small><strong>CRAZY</strong><strong>EIGHTS</strong></h1>
+ <button id="mascot" class="zeus-scene" aria-label="Pet Zeus">
+  <span class="big-card" aria-hidden="true"><b>8</b><i>♥︎</i><em>♥︎</em></span>
+  <span class="big-card" aria-hidden="true"><b>8</b><i>♠︎</i><em>♠︎</em></span>
+  <img class="bun" src="/src/eights/zeus.svg" alt="Zeus the black lop bunny waving hello">
+  <span class="shine">✦</span><span class="shine">✦</span><span class="shine">✦</span>
+ </button>
+ <section id="modes">
+  <button id="solo" class="action primary"><i data-i="Play"></i>Play vs Zeus<i data-i="ChevronRight"></i></button>
+  <button id="multi" class="action"><i data-i="UsersRound"></i>Multiplayer <span class="capacity">2–8</span><i data-i="ChevronRight"></i></button>
+  <button id="learn"><i data-i="CircleHelp"></i>How to play</button>
+ </section>
+</main>
+<main id="table" hidden>
+ <div id="opponent">
+  <button id="pet" aria-label="Pet Zeus"><img src="/src/eights/zeus.svg" alt=""></button>
+  <div class="op-label"><b id="rival"></b><span id="remaining"></span></div>
+  <div id="backs" aria-hidden="true"></div>
+ </div>
+ <div id="call" aria-live="polite"></div>
+ <section id="center" aria-label="Draw and discard piles">
+  <button id="draw" class="back"><span id="draw-label"></span></button>
+  <div id="discard"></div>
+ </section>
+ <div id="turn" role="status"></div>
+ <div id="hand" role="group" aria-label="Your hand"></div>
+ <div id="hand-count"></div>
+</main>
+<dialog id="panel" aria-labelledby="title"></dialog>
+<script type="module" src="/src/eights/main.js"></script>
+</body>
+</html>
