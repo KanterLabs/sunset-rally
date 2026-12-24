@@ -39,7 +39,7 @@ export function connect(action,code,options,receive,leave,path='/play',hockeyWir
   function pulse() {
     // When the paddle is moving, add the clock sample to its next message.
     // An idle player or a paused match still has a working watchdog.
-    if(compact&&!paused&&table?.phase==='live')probeTimer=setTimeout(probe,125)
+    if(compact&&!paused&&table&&table.phase!=='over')probeTimer=setTimeout(probe,125)
     else probe()
   }
   function echo(data) {

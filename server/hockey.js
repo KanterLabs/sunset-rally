@@ -17,7 +17,7 @@ function sync(r,now,periodic=false) {
     if(!p.ws)continue
     const stream=p.stream
     const queued=p.ws.bufferedAmount>0
-    if(g.phase==='live')stream.update(now,p.meter,queued)
+    if(g.phase==='live'||g.phase==='ready')stream.update(now,p.meter,queued)
     // Coalesce motion before it enters the reliable socket. A subsequent
     // packet stands alone. Events and recovery always bypass both gates.
     if(periodic&&!stream.due(r.tick))continue

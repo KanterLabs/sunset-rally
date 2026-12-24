@@ -22,23 +22,26 @@ const origin=server?'http://127.0.0.1:'+server.address().port:new URL(process.en
 const now=()=>performance.now()/1000
 const peers=[]
 const limited=process.env.KBPS?Number(process.env.KBPS):server?24:0
+const oneWayMs=Number(process.env.ONE_WAY_MS??55)
 let start=Infinity
-function pipe(cap,headers){
+function pipe(cap,headers,waits){
   let free=0,due=0,n=0
   return (size,callback)=>{
     if(!cap)return callback()
     const t=now()
+    if(t>=start)waits.push(1000*Math.max(0,free-t))
     free=Math.max(t,free)+(size+headers)*.008/cap
-    const ms=55+Math.sin(++n*89)*12+(n%119===0?100:0)
+    const ms=oneWayMs+Math.sin(++n*89)*12+(n%119===0?100:0)
     due=Math.max(due,free+ms/1000)
     setTimeout(callback,(due-t)*1000)
   }
 }
 async function seat(cap){
   const ws=new WebSocket(origin.replace('http','ws')+'/hockey',{origin,autoPong:false,handshakeTimeout:6000})
-  const up=pipe(cap,80),down=pipe(cap,76)
+  const upWait=[],downWait=[]
+  const up=pipe(cap,80,upWait),down=pipe(cap,76,downWait)
   const time=matchClock(now),engine=prediction()
-  const c={ws,cap,time,engine,table:0,frames:0,moves:0,bytes:0,probes:0,stamps:0,rates:{},ages:[]}
+  const c={ws,cap,time,engine,upWait,downWait,table:0,frames:0,moves:0,bytes:0,probes:0,rates:{},ages:[]}
   peers.push(c)
   function send(raw,pong=false) {
     const n=typeof raw==='string'?Buffer.byteLength(raw):raw.byteLength
@@ -118,13 +121,16 @@ try{
       if(t>=start&&c.game.phase==='live')c.ages.push(1000*(c.time.now()-c.game.now))
     }
     last=t
+    if(peers.every(c=>c.game.phase==='over'))break
     await sleep(Math.max(1,(begin+(tick+1)/60-now())*1000))
   }
   const seconds=now()-start
   for(const c of peers){
-    const ages=c.ages.sort((a,b)=>a-b)
+    const p95=values=>Math.round(values.sort((a,b)=>a-b)[Math.floor(values.length*.95)])
+    const ages=c.ages
     const stats={capKbps:c.cap||'open',rates:c.rates,seconds:+seconds.toFixed(1),tableBytes:+(c.table/c.frames).toFixed(1),
-      totalBytesPerSecond:Math.round(c.bytes/seconds),p95AgeMs:Math.round(ages[Math.floor(ages.length*.95)]),
+      ...(c.cap?{oneWayMs,p95UpQueueMs:p95(c.upWait),p95DownQueueMs:p95(c.downWait)}:{}),
+      totalBytesPerSecond:Math.round(c.bytes/seconds),p95AgeMs:p95(ages),
       framesOver200msPercent:+(100*ages.filter(t=>t>200).length/ages.length).toFixed(1),clockReplies:c.probes}
     console.log(JSON.stringify(stats))
     assert(c.ws.readyState===1&&c.frames>50&&c.moves>50&&c.game.ack[0]>50)

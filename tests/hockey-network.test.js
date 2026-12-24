@@ -99,6 +99,32 @@ test('each connection adapts independently across all tiers with slow promotion 
   a.sent(11,true,false,true)
   assert(!a.due(11.03)&&a.due(11.067)&&a.refresh(12))
 })
+test('a distant route can sustain 15 Hz and recover even when samples span more than 300 ms',()=>{
+  const stream=delivery(0),route={rtt:.275,jitter:.014}
+  function sample(now,queued=false) {
+    // A movement can arrive almost a full table interval after the last
+    // snapshot, on top of the actual round trip.
+    const age=.14+1/stream.rate-.005
+    for(let j=0;j<5;j++)stream.observe(now,{at:now-.135,age})
+    stream.update(now,route,queued)
+  }
+  for(let i=1;i<=8;i++)sample(i*.5)
+  assert.equal(stream.rate,15)
+  sample(4.5,true)
+  assert.equal(stream.rate,10)
+  for(let i=10;i<=16;i++)sample(i*.5)
+  assert.equal(stream.rate,15)
+})
+test('growing delay on an initially clear connection slows delivery before the socket backs up',()=>{
+  const stream=delivery(0)
+  stream.update(.5,{rtt:.16,jitter:.01},false)
+  stream.update(1,{rtt:.24,jitter:.01},false)
+  assert.equal(stream.rate,10)
+  for(let i=3;i<=12;i++)stream.update(i*.5,{rtt:.17,jitter:.045},false)
+  assert.equal(stream.rate,10)
+  for(let i=13;i<=16;i++)stream.update(i*.5,{rtt:.17,jitter:.01},false)
+  assert.equal(stream.rate,15)
+})
 test('10 Hz client renders movement between sends, drops queued motion and prioritizes charge edges',()=>{
   const g={...match(),round:2,rate:10,now:1,ack:[10,0],phase:'live'}
   const p=prediction(),sent=[]
