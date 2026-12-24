@@ -101,6 +101,7 @@ function rails(m) {
     if (Math.abs(b.y)>H+PUCK) return goal(m,s===1?1:0)
   }
   if (hit && m.quiet<=0) {post(m,'rail');m.quiet=.05}
+  return hit
 }
 function contact(m,p,i) {
   const b=m.puck,dx=b.x-p.x,dy=b.y-p.y,d=speed(dx,dy)
@@ -192,15 +193,30 @@ export function step(m,random=Math.random) {
   const drag=1-(speed(b.vx,b.vy)>10?.132:.035)*DT
   b.vx*=drag
   b.vy*=drag
-  rails(m)
-  if (m.phase!=='live') return
-  for(let i=0;i<2;i++) contact(m,m.players[i],i)
-  rails(m)
+  // Report even silent contacts, so server replay cannot cross a collision.
+  let touched=rails(m)
+  if (m.phase!=='live') return true
+  for(let i=0;i<2;i++) {
+    const p=m.players[i]
+    if (speed(b.x-p.x,b.y-p.y)<R+PUCK) {
+      touched=true
+      contact(m,p,i)
+    }
+  }
+  touched=rails(m)||touched
   // A pinned or nearly horizontal puck gets a nudge into open space.
   m.idle=Math.abs(b.vy)<1.45 || speed(b.vx,b.vy)<4 ? m.idle+DT : 0
   if (m.idle>1.2) {
     b.vx=(b.x>0?-1:1)*(3+random()*3)
     b.vy=(b.y>0?-1:1)*7
     m.idle=0
+    return true
   }
+  return touched
+}
+
+// Keep the small, mutable physics state independent for replay and prediction.
+// Score and event effects are only ever committed by the authoritative game.
+export function copyTable(m) {
+  return {...m,score:[...m.score],puck:{...m.puck},players:m.players.map(p=>({...p}))}
 }

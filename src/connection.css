@@ -1,0 +1,26 @@
+#ping {
+  pointer-events:none;
+  width:max-content;
+  padding:4px 7px;
+  margin-top:6px;
+  background:#160f35ef;
+  border-radius:7px;
+  font:800 clamp(11px,1.6vh,15px)/1.15 Barlow,sans-serif;
+  font-variant-numeric:tabular-nums;
+  color:#80ffdb;
+  white-space:nowrap;
+  text-shadow:none;
+}
+header #ping {position:absolute;top:100%;left:0}
+#ping[data-quality=Fair] {color:#ffe279}
+#ping[data-quality=Poor] {color:#ff96ad}
+#recovery {padding:26px 18px;text-align:center}
+#recovery h2 {margin:0 auto 12px}
+#recovery p {margin:0 auto 20px}
+#recovery button {display:inline-block;background:#ffdf69;color:#1b1033;font:800 18px Barlow,sans-serif;border-radius:12px;padding:12px 24px}
+@media(max-width:440px) {
+  header #ping {left:-10px;font-size:10px;padding:3px 4px}
+}
+@media(hover:hover) and (pointer:fine) {
+  #ping {pointer-events:auto;cursor:help}
+}

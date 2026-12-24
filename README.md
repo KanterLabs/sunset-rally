@@ -44,6 +44,14 @@ Pick a court with the arrows in the lower-right corner. Select **Classic** to sw
 
 Progress, loadout, and a random player identifier live in local browser storage. Clearing site data or switching profiles resets this browser's progress. The server uses a hash of the two IDs to associate new rooms with the same rivalry. It keeps no player database.
 
+## Online play and connection quality
+
+The online badge shows your estimated round-trip time to the game server and rates the connection using latency and jitter. Hover over the badge with a mouse to check your friend's ping. The game continually adjusts its clock to the server. Both games adapt rendering resolution when frames are slow, targeting 60 FPS without scaling pointer coordinates or the timing ring.
+
+If a connection drops, leave the tab open. Once the server detects the interruption, it freezes the room and reserves the disconnected seat for 20 seconds. When both players are connected, a three-second countdown precedes play. Start a fresh hold after the countdown. Leaving the room, navigating away, closing the tab or reloading ends your session. The rejoin key stays in memory and is never part of the invitation. Recovery needs both browsers to use the current protocol.
+
+Air Hockey runs at 180 physics steps per second with a target of 60 binary table updates per second plus immediate event updates. The browser replays unconfirmed inputs and predicts short mallet and puck movements. The server can replay up to 14 steps of free movement for delayed commands, stopping at collisions and changes of play. Ping Pong previews your swing and ball path immediately. Both games use bounded timing compensation, and only the server confirms hits, points and results. Predictions may adjust as updates arrive.
+
 ## Run locally
 
 Use Node.js 22.12 or newer. Run `npm ci` and `npm run dev` to develop. For production, use `npm run build` followed by `npm start`. The production server defaults to http://127.0.0.1:8080 and serves Ping Pong at the WebSocket path `/play` and Air Hockey at `/hockey`. Set BIND and PORT to change the listening address. Set PUBLIC_HOST only behind HTTPS with the original Host header preserved. Optionally set LEGACY_HOST to serve Ping Pong at the root of the original host. Browser storage stays on the origin where the record was earned.
@@ -56,6 +64,7 @@ Run `npm test` for match rules, physics and asset delivery. Install the Playwrig
 
 - Run `npm run build && npm run test:hockey` for launcher navigation, input and pause, multi-touch, synchronized online play, mirrored scores, rematches and records. The test writes screenshots and a JSON receipt in `test-results/arcade/` or the ARTIFACTS directory.
 
+- Run `npm run build && npm run test:reconnect` with the launcher root as TARGET to exercise jitter, a dropped socket, frozen scores, countdown, resumed play and leaving during recovery in both games.
 - Run `npm run build && npm run test:startup` to check the menu during a delayed renderer download, early Play clicks, saved courts, portrait resizing and invite recovery after a failed download.
 - Run `npm run test:touch` after building to check thumb clearance, precise release timing and deep corner shots in portrait and landscape. It uses Chromium touch emulation and advances the offline game clock.
 - Run `npm run test:browser` for browser controls and an online rally in two browser contexts.

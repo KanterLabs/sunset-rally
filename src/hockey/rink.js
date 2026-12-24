@@ -1,9 +1,12 @@
 import { W,H,GOAL,R,PUCK } from '../../shared/hockey.js'
+import { renderScale } from '../world/resolution.js'
 import { night } from '../launcher/night.js'
 
 const $=id=>document.getElementById(id)
 const blue='#31eaff',pink='#ff367e'
 const colors=[blue,pink]
+const quality=renderScale()
+let scale=1
 export let layout
 const tau=Math.PI*2
 export function locate(x,y) {
@@ -30,7 +33,8 @@ function box(c,x,y,w,h,r,fill) {
   c.fillStyle=fill;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()
 }
 function transform(c) {
-  const {pixel,wide}=layout
+  const {wide}=layout
+  const pixel=layout.pixel*(c.canvas.id==='surface'?scale:1)
   c.setTransform(pixel,0,0,pixel,c.canvas.width/2,c.canvas.height/2)
   if(wide)c.rotate(Math.PI/2)
 }
@@ -49,14 +53,16 @@ export function resize(playing) {
   const widthU=wide?length:width,heightU=wide?width:length
   const unit=Math.max(4,Math.min(sx/widthU,sy/heightU))
   const pixel=Math.min(unit*Math.max(1,Math.min(2,devicePixelRatio)),115)
-  layout={unit,pixel,wide,cx,cy}
+  scale=quality(0)
+  layout={unit,pixel,wide,cx,cy,widthU,heightU}
   const holder=$('table')
   Object.assign(holder.style,{width:widthU*unit+'px',height:heightU*unit+'px',
     top:cy-heightU*unit/2+'px',left:cx-widthU*unit/2+'px'})
   $('round').style.top=cy+'px'
   for(const name of ['ice','surface']) {
     const canvas=$(name)
-    canvas.width=Math.ceil(widthU*pixel);canvas.height=Math.ceil(heightU*pixel)
+    const d=name==='surface'?pixel*scale:pixel
+    canvas.width=Math.ceil(widthU*d);canvas.height=Math.ceil(heightU*d)
   }
   drawIce($('ice').getContext('2d'))
 }
@@ -147,7 +153,7 @@ export function burst(event,motion) {
   const goal=event.kind==='goal'
   const color=event.side>=0?colors[event.side]:'#fff6b4'
   const n=goal?85:event.kind==='slam'?29:event.kind==='hit'?12:6
-  for(let j=0;j<n;j++){
+  for(let j=0;j<n*scale;j++){
     const a=tau*Math.random(),v=(goal?15:8)*(.4+Math.random())
     particles.push({x:event.x,y:event.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,
       t:goal?.5+Math.random()*.48:.12+Math.random()*.22,color:j%3?color:'#fff8af'})
@@ -157,6 +163,13 @@ export function draw(m,time,motion) {
   const c=$('surface').getContext('2d')
   const dt=Math.min(.055,(time-lastTime)/1000)
   lastTime=time
+  const factor=quality(dt)
+  if(factor!==scale) {
+    scale=factor
+    const {widthU,heightU,pixel}=layout
+    c.canvas.width=Math.ceil(widthU*pixel*scale)
+    c.canvas.height=Math.ceil(heightU*pixel*scale)
+  }
   c.resetTransform()
   c.clearRect(0,0,c.canvas.width,c.canvas.height)
   transform(c)
@@ -177,7 +190,7 @@ export function draw(m,time,motion) {
     c.translate(p.x,p.y)
     if(layout.wide)c.rotate(-Math.PI/2)
     const color=i===2?'#ffb329':colors[i]
-    radial(c,0,0,r*2.05,color+'74')
+    if(scale>.6)radial(c,0,0,r*2.05,color+'74')
     disk(c,.06,.14,r*1.02,'#050626bc')
     if(sprites[i]) c.drawImage(sprites[i],-r*1.22,-r*1.22,r*2.44,r*2.44)
     else {

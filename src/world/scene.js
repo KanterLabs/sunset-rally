@@ -97,7 +97,7 @@ export function createCourt(canvas) {
   const start = v3(), last = v3()
   function bufferSize(factor) {
     scale=factor
-    renderer.setDrawingBufferSize(w,h,scale*Math.min(2,devicePixelRatio,Math.sqrt(3500000/(w*h))))
+    renderer.setDrawingBufferSize(w,h,scale*Math.min(touch?1.65:2,devicePixelRatio,Math.sqrt((touch?1800000:3500000)/(w*h))))
   }
   function resize() {
     w = window.innerWidth
@@ -204,7 +204,7 @@ export function createCourt(canvas) {
     start.copy(ball.position).add(v3(.22,-.84,1.57)).lerp(last,k)
     trail(ball.position,start,lerp(.129,fire||rainbow?.136:.079,k),.145*(1-k),
       ball.visible ? lerp(.84,view?.moving?.85:0,k) : 0,rainbow,fire,view?.super,t)
-    fx(view,start,t,fire,reduced,camera,arena)
+    fx(view,start,t,fire,reduced||scale<.6,camera,arena)
     cross.visible=!!view?.target?.fault && k>.85
     if (cross.visible) cross.position.set(view.target.x,.015,view.target.z)
     target.visible = !!view?.target && !cross.visible && k>.85
@@ -225,7 +225,7 @@ export function createCourt(canvas) {
     }
     if (burst && frame-burst.time > .33) burst=null
     sparks.forEach((spark,i)=>{
-      spark.visible = !!burst && !reduced
+      spark.visible = !!burst && !reduced && i<sparks.length*scale
       if (!spark.visible) return
       const phase = (frame-burst.time)/.33, arc = i * 2.4
       spark.position.copy(burst.at).addScaledVector(v3(Math.cos(arc),Math.sin(arc),.45-Math.abs(Math.sin(arc*3))),
@@ -248,13 +248,14 @@ export function createCourt(canvas) {
       active=value
       if (!active) quality=renderScale()
       wave=burst=null
-      touch=isTouch
+      if(touch!==isTouch) {touch=isTouch;bufferSize(scale)}
       shared=local
       framePlay()
     },
     useTouch() {
       if (touch) return
       touch=true
+      bufferSize(scale)
       framePlay()
     },
     bounce(x,z){ wave = {x,z,time:frame} }

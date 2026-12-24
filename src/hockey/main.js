@@ -1,15 +1,16 @@
-import {match,step,move,DT,WIN,target,clamp} from '../../shared/hockey.js'
+import {match,step,move,DT,WIN,clamp} from '../../shared/hockey.js'
 import {sound,unlock} from '../sound.js'
 import {connect} from '../online.js'
 import {resize,draw,layout,burst,setSprites,resetFX} from './rink.js'
+import {prediction,perspective} from './prediction.js'
 import {controls} from './input.js'
 import * as menu from './menu.js'
 
 const {$,settings}=menu
 let game,mode,paused=false,finished=false,remote=null,seat=0,round=0,previous=0,acc=0
-let lastEvent=0,until=0,received=0,lastSent=0,priorInput='',vote='',pending=null
+let lastEvent=0,until=0,predictor,vote='',pending=null
 let demo=match(1)
-const playing=()=>!!game && !paused && !menu.open() && !finished
+const playing=()=>!!game && !paused && !remote?.paused && !menu.open() && !finished
 const input=controls(playing,()=>mode==='local',unlock)
 const touch=matchMedia('(pointer:coarse)').matches
 function names(){
@@ -20,7 +21,7 @@ function names(){
 function reset(){
   acc=lastEvent=until=0
   previous=performance.now()
-  priorInput=vote=''
+  vote=''
   paused=finished=false
   clearTimeout(pending)
   input.reset();resetFX()
@@ -84,23 +85,24 @@ function finish(){
     $('#vote').textContent=vote
   },1100)
 }
-function view(data) {
-  if(!seat)return data
-  const turn=o=>({...o,...target(1,o.x,o.y),vx:-o.vx,vy:-o.vy})
-  const {event}=data
-  return {...data,score:data.score.toReversed(),players:data.players.toReversed().map(turn),puck:turn(data.puck),
-    event:event?{...event,...target(1,event.x,event.y),side:event.side<0?-1:1-event.side}:null}
-}
 function network(data) {
   switch(data.type){
     case 'created':menu.invite(data.code,home);break
-    case 'seat':seat=data.side;break
+    case 'session':case 'seat':seat=data.side;break
+    case 'paused':
+      input.release()
+      predictor=prediction()
+      break
+    case 'resumed':
+      input.restore(game.players[0])
+      if(finished && $('#again'))$('#again').disabled=false
+      break
     case 'state':
-      received=performance.now()
-      game=view(data)
+      game=perspective(data,seat)
       if(round!==data.round) {
-        round=data.round;mode='online';reset()
+        round=data.round;mode='online';predictor=prediction();reset()
       }
+      predictor.update(game,remote.now())
       if(game.phase==='over'&&!finished)finish()
       break
     case 'vote':
@@ -113,24 +115,7 @@ function network(data) {
 }
 function join(code) {
   menu.connectPanel(home)
-  remote=connect(code?'join':'create',code,{},network,'/hockey')
-}
-function onlineFrame(time,dt) {
-  const cmd=input.read(0,dt)
-  const wire=JSON.stringify(cmd)
-  if (wire!==priorInput && time-lastSent>=16) {
-    remote.send('input',{...cmd,round})
-    lastSent=time;priorInput=wire
-  }
-  if(game.phase!=='live'&&game.phase!=='ready')return game
-  const lag=clamp((time-received)/1000,0,.045)
-  const b=game.puck
-  // Predict only the local handle and short free motion. Contacts and scores
-  // always come from the server, including after a network stall.
-  const dx=cmd.x-game.players[0].x,dy=cmd.y-game.players[0].y
-  const alpha=Math.min(1,1.55/(Math.hypot(dx,dy)||1))
-  return {...game,players:[{...game.players[0],x:game.players[0].x+dx*alpha,y:game.players[0].y+dy*alpha},game.players[1]],
-    puck:{...b,x:clamp(b.x+b.vx*lag,-4.59,4.59),y:clamp(b.y+b.vy*lag,-8,8)}}
+  remote=connect(code?'join':'create',code,{},network,home,'/hockey')
 }
 function comment(time){
   const e=game.event
@@ -180,7 +165,7 @@ function frame(time) {
   if(!game) {
     attract(dt)
     draw(demo,time,settings.motion)
-  } else if(!paused) {
+  } else if(!paused&&!remote?.paused) {
     if (!remote) {
       move(game,0,input.read(0,dt))
       if(mode==='local')move(game,1,input.read(1,dt))
@@ -189,7 +174,7 @@ function frame(time) {
       if(game.phase==='over'&&!finished) finish()
     }
     comment(time)
-    draw(remote?onlineFrame(time,dt):game,time,settings.motion)
+    draw(remote?predictor.frame(game,input.read(0,dt),remote,dt):game,time,settings.motion)
   }
   requestAnimationFrame(frame)
 }
@@ -202,7 +187,7 @@ addEventListener('keydown',e=>{
 document.addEventListener('visibilitychange',()=>{
   if(!document.hidden)return
   if(!remote)pause()
-  else if(game)remote.send('input',{...input.read(0,0),round,held:false})
+  else if(game&&!finished)predictor.input(game,{...input.read(0,0),held:false},remote,true)
   input.release()
 })
 addEventListener('pagehide',()=>{if(remote)home()})

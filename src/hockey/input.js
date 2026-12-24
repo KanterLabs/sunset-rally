@@ -43,9 +43,9 @@ export function controls(active,local,unlock) {
   }
   field.onpointerup=field.onpointercancel=field.onlostpointercapture=lift
   window.addEventListener('keydown',e=>{
-    if(!active() || !bindings.some(a=>a.includes(e.code)))return
+    if(e.repeat || !active() || !bindings.some(a=>a.includes(e.code)))return
     e.preventDefault();keys.add(e.code)
-    if(!e.repeat) unlock()
+    unlock()
   })
   window.addEventListener('keyup',e=>keys.delete(e.code))
   function release() {
@@ -61,5 +61,9 @@ export function controls(active,local,unlock) {
     p.y=s*clamp(s*(p.y+length*(layout.wide?-dx:dy)),R,H-R)
     return {x:p.x,y:p.y,held:p.held||keys.has(power)}
   }
-  return {reset,release,read}
+  function restore({x,y}) {
+    release()
+    Object.assign(commands[0],{x,y})
+  }
+  return {reset,release,read,restore}
 }

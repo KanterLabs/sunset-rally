@@ -7,6 +7,7 @@ import { thumbY } from './world/framing.js'
 import { newMatch, tick, canAct, hold, swing } from '../shared/match.js'
 import { AIM_DEPTH, AIM_WIDTH, HIT_HEIGHT, clamp, side } from '../shared/court.js'
 import { projectMatch, createFlick, touchAim } from './game.js'
+import { previewStroke,smoothCourt } from './stroke.js'
 import { connect } from './online.js'
 import { audio, sound, unlock } from './sound.js'
 
@@ -42,15 +43,18 @@ function syncSettings() {
 }
 
 let mode,m,remote,room,pair,historyTracker,offset=0,frozen=null,me=0
+let preview,smooth,downAt
 let lastSeq=0,pressed=null,replayStart=null,rematchStatus=''
 const bounced=new Set()
 const flicks=[createFlick(),createFlick()]
 const keys = new Set()
 const contacts = new Map()
 const aim = [{x:0,depth:1.7},{x:0,depth:1.7}]
-const matchTime = () => (frozen ?? clock())+offset
+const matchTime = () => remote ? remote.now() : (frozen ?? clock())+offset
 
 function reset() {
+  preview=downAt=null
+  smooth=smoothCourt()
   lastSeq=0
   bounced.clear()
   pressed=null
@@ -101,15 +105,23 @@ function onlineEvent(data) {
       room=data.code
       ui.waiting(room,home)
       break
+    case 'paused':
+      pressed=preview=downAt=null
+      contacts.clear()
+      keys.clear()
+      flicks.forEach(f=>f.release(clock()))
+      smooth=smoothCourt()
+      break
+    case 'press':
+      if(m && data.seq===m.seq)m.press[data.player]=data.time
+      break
     case 'state': {
       const first = !m || (m.phase==='over' && data.game.phase!=='over')
       pair=data.pair
       m=data.game
       me=data.player
-      const timeDiff=data.now+Math.min(.04,data.latency)-clock()
-      if (first) {offset=timeDiff;start('online')}
-      else offset=.8*offset+.2*timeDiff
-      if (!canAct(m,me)) pressed=null
+      if (first) start('online')
+      if (!canAct(m,me)||remote.paused||preview&&m.seq!==preview.base) pressed=preview=downAt=null
       if (m.phase==='over') finishMatch()
       break
     }
@@ -135,7 +147,7 @@ function onlineEvent(data) {
 function join(code) {
   if (!court) return waitForCourt(()=>join(code))
   ui.waiting(null,home)
-  remote=connect(code?'join':'create',code,{id:settings.id,gear:settings.gear,rules:rules(settings)},onlineEvent)
+  remote=connect(code?'join':'create',code,{id:settings.id,gear:settings.gear,rules:rules(settings)},onlineEvent,home)
 }
 async function copyInvite(link) {
   const content = link ? location.origin+location.pathname+'#'+room : room
@@ -151,6 +163,7 @@ async function copyInvite(link) {
     }
   }
 }
+addEventListener('pagehide',()=>{if(remote)home()})
 function pause() {
   if (!m || m.phase==='over' || ui.showing()) return
   if (!remote) frozen=clock()
@@ -242,17 +255,27 @@ document.addEventListener('submit',e=>{
   if (e.target.id==='join') join(e.target.elements.room.value.trim().toUpperCase())
 })
 function charge(p) {
-  if (!m || ui.showing() || !canAct(m,p)) return
+  if (!m || remote?.paused || preview || ui.showing() || !canAct(m,p)) return
   if (p===me) pressed=clock()
-  if (remote) remote.send('hold',{seq:m.seq})
+  if (remote) {
+    downAt=remote.now()
+    remote.send('hold',{seq:m.seq},downAt)
+  }
   else hold(m,p,matchTime())
 }
 function release(p) {
   if (p===me) pressed=null
-  if (!m || !canAct(m,p) || frozen!==null) return
+  if (!m || remote?.paused || preview || !canAct(m,p) || frozen!==null) return
   const spin=flicks[p].release(clock())
   const target={...aim[p],spin}
-  if (remote) remote.send('release',{seq:m.seq,aim:target})
+  if (remote) {
+    if(downAt===null)return
+    const at=remote.now()
+    remote.send('release',{seq:m.seq,aim:target},at)
+    const game=previewStroke(m,p,downAt,at,target)
+    if(game)preview={base:m.seq,game,until:at+.65}
+    downAt=null
+  }
   else swing(m,p,matchTime(),target)
 }
 function keyPlayer(code) {
@@ -265,7 +288,7 @@ window.addEventListener('keydown',e=>{
     if (!e.repeat) react(Number(e.key)-1)
     return
   }
-  if (ui.showing()) return
+  if (ui.showing() || remote?.paused) return
   if (replayStart!==null && ['Escape','Space'].includes(e.code)) {
     e.preventDefault()
     showResults()
@@ -369,6 +392,7 @@ function frame() {
   const time=clock()
   const dt=clamp(time-previous,0,.09)
   previous=time
+  if(remote?.paused)return requestAnimationFrame(frame)
   let view=null
   if (m) {
     const now=matchTime()
@@ -384,7 +408,10 @@ function frame() {
     if (replayStart!==null && time-replayStart>=2.1) showResults()
     const replay=replayStart===null?false:clamp((time-replayStart)/2.1,.001,1)
     const display=replay ? m.shot.start+m.shot.duration*replay*1.07 : now
-    view=projectMatch(m,me,aim,display,mode==='local',pressed,time,replay)
+    if(preview && now>=preview.until)preview=null
+    const visual=preview?.game??m
+    view=projectMatch(visual,me,aim,display,mode==='local',pressed,time,replay)
+    if(remote&&!replay)smooth(view,visual,dt)
     ui.hud(m,mode,me,now,view,court,settings.motion)
   }
   court.draw(time,dt,view,!settings.motion)
