@@ -13,10 +13,16 @@ export function createTrail(scene) {
   ribbon.frustumCulled=false
   const col=new T.Color(), p=new T.Vector3()
   const position=geometry.attributes.position
+  let look=-1
   return (start,tail,width,bend,opacity,rainbow,fire,special,time)=>{
     ribbon.visible=opacity>0
     if (!ribbon.visible) return
     ribbon.material.opacity=opacity
+    // Only the ribbon's shape moves. Its colors and fade depend on these flags
+    // alone, so repaint and upload them when a flag changes, not every frame.
+    const next=(rainbow?1:0)|(fire?2:0)|(special?4:0)
+    const repaint=next!==look
+    look=next
     for(let i=0;i<=n;i++) {
       const t=i/n
       p.copy(start).lerp(tail,t)
@@ -26,16 +32,17 @@ export function createTrail(scene) {
         const v=j/bands*2-1
         let radius=width*(1-t)
         if (fire) radius*=1.32+.4*Math.sin(t*26+v*8-time*26)
+        // The trail has width in both screen axes for straight and diagonal shots.
+        position.setXYZ(index,p.x+v*radius*(bend>0?0:Math.abs(tail.x-start.x)<.64?1:.58),p.y-v*radius,p.z)
+        if (!repaint) continue
         const hue=rainbow?palette[Math.min(j,5)]:fire?
           (special?(Math.abs(v)<.5?0xf9f4ff:0xbc43ff):Math.abs(v)<.5?0xfff893:0xff4211):0xffe488
         col.setHex(hue)
-        // The trail has width in both screen axes for straight and diagonal shots.
-        position.setXYZ(index,p.x+v*radius*(bend>0?0:Math.abs(tail.x-start.x)<.64?1:.58),p.y-v*radius,p.z)
         tint.setXYZW(index,col.r,col.g,col.b,(1-t)**(fire?.7:1.3))
       }
     }
     position.needsUpdate=true
-    tint.needsUpdate=true
+    if (repaint) tint.needsUpdate=true
   }
 }
 

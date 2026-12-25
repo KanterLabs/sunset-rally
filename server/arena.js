@@ -24,6 +24,7 @@ export function installArena(server,hosts,game) {
   const hockey=game.path==='/hockey'
   const sockets=new WebSocketServer({noServer:true,maxPayload:hockey?512:1024,perMessageDeflate:false})
   const rooms=new Map()
+  let update=null
   const limit=hockey?128:256
   const burst=hockey?90:32,rate=hockey?90:16
   function upgrade(req,socket,head) {
@@ -34,6 +35,10 @@ export function installArena(server,hosts,game) {
   server.on('upgrade',upgrade)
   function end(r,leaving) {
     if(!rooms.delete(r.code))return
+    if(!rooms.size) {
+      clearInterval(update)
+      update=null
+    }
     for(const p of r.players) {
       if(!p.ws)continue
       if(p!==leaving)send(p,{type:'left'})
@@ -149,6 +154,7 @@ export function installArena(server,hosts,game) {
       const r={code,players:[],created:t,delay:0,round:0}
       game.configure?.(r,a)
       rooms.set(code,r)
+      run()
       seat(ws,r,a)
       if(game.lobby)return game.lobby(r,t)
       return write(ws,{type:'created',code})
@@ -198,7 +204,7 @@ export function installArena(server,hosts,game) {
       if(r.game&&r.frozen==null)game.action(r,p,a,now)
     })
   })
-  const update=setInterval(()=>{
+  function tickRooms() {
     const t=clock()
     for(const r of rooms.values()) {
       if(game.lobby&&!r.game) {
@@ -223,7 +229,14 @@ export function installArena(server,hosts,game) {
       }
       game.tick(r,gameTime(r,t))
     }
-  },game.interval??(hockey?4:10))
+  }
+  // An empty server has nothing to tick. The first room starts the timer
+  // and end() stops it with the last one.
+  function run() {
+    if(update)return
+    update=setInterval(tickRooms,game.interval??(hockey?4:10))
+    update.unref()
+  }
   const heartbeat=setInterval(()=>{
     const t=clock()
     for(const ws of sockets.clients) {
@@ -234,7 +247,6 @@ export function installArena(server,hosts,game) {
       } else if(ws.seat&&ws.pingAt==null)ping(ws,t)
     }
   },1000)
-  update.unref()
   heartbeat.unref()
   server.once('close',()=>{
     clearInterval(update)

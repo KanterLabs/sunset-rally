@@ -235,3 +235,58 @@ test('eight seats require the host to deal, reject a ninth, continue when the fi
   players[8].send({type:'join',version:2,code})
   await players[8].read('unavailable')
 })
+
+for(const [path,ms] of [['/hockey',4],['/play',10],['/eights',100]]) {
+  test(path+' runs one room timer, only while a room exists',async t=>{
+    const live=new Map(),start=globalThis.setInterval,stop=globalThis.clearInterval
+    // Keep the 1 s heartbeat out of the way when the clock jumps below.
+    t.mock.method(globalThis,'setInterval',(fn,delay)=>{
+      const timer=start(delay===1000?()=>{}:fn,delay)
+      if(delay!==1000)live.set(timer,delay)
+      return timer
+    })
+    t.mock.method(globalThis,'clearInterval',timer=>{
+      live.delete(timer)
+      stop(timer)
+    })
+    const now=performance.now.bind(performance)
+    let skip=0
+    t.mock.method(performance,'now',()=>now()+skip)
+    const running=()=>[...live.values()]
+    const leave=async p=>{
+      const closed=once(p.ws,'close')
+      p.send({type:'leave'})
+      await closed
+    }
+    const connect=await arena(t,path)
+    const [a,b,c,d]=await Promise.all(Array.from({length:4},()=>connect()))
+    assert.deepEqual(running(),[])
+    a.send({type:'create',version:2})
+    await a.read('created')
+    b.send({type:'create',version:2})
+    await b.read('created')
+    assert.deepEqual(running(),[ms])
+    await leave(a)
+    assert.deepEqual(running(),[ms])
+    await leave(b)
+    assert.deepEqual(running(),[])
+    // An unused room expires inside the timer callback that it stops.
+    c.send({type:'create',version:2})
+    await c.read('created')
+    skip=901000
+    await c.read('left')
+    assert.deepEqual(running(),[])
+    // The timer restarts and still drives play.
+    d.send({type:'create',version:2})
+    const {code}=await d.read('created')
+    assert.deepEqual(running(),[ms])
+    if(path==='/hockey') {
+      const e=await connect()
+      e.send({type:'join',version:2,code})
+      const first=await d.read('state')
+      await d.read('state',s=>s.now>first.now)
+    }
+    await leave(d)
+    assert.deepEqual(running(),[])
+  })
+}
