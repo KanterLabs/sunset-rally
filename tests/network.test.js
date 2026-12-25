@@ -71,6 +71,97 @@ test('latency filter rejects spikes, bounds timestamp claims and restarts on a n
   assert(Math.abs(client.now()-6.54)<.001)
 })
 
+// The server clock is 15 s behind the browser. Each leg has its own delay.
+// Returns the client's error against true server time in seconds.
+function echoLink() {
+  let t=20
+  const client=matchClock(()=>t)
+  return (up,down)=>{
+    const at=++t
+    t+=up+down
+    client.echo({at,now:at+up-15})
+    return client.now()-(t-15)
+  }
+}
+const within=(error,limit,label)=>assert(Math.abs(error)<=limit+.0005,
+  `${label}: clock error ${Math.round(error*1000)} ms, limit ${Math.round(limit*1000)} ms`)
+
+test('a clean echo repairs a clock set by one or two stalled echoes',()=>{
+  for(const [label,up,down] of [['downlink',.04,.52],['uplink',.52,.04]])for(const stalls of [1,2]) {
+    const echo=echoLink()
+    for(let i=0;i<stalls;i++)within(echo(up,down),.24,label+' stall')
+    within(echo(.04,.04),.052,`${label} after ${stalls}`)
+    if(stalls===1)within(echo(up,down),.052,label+' stall rejected later')
+  }
+})
+
+test('a faster but lopsided echo cannot step a correct clock',()=>{
+  const fresh=echoLink()
+  within(fresh(.2,.2),0,'even route')
+  within(fresh(.04,.32),.004,'faster uneven echo')
+  const long=echoLink()
+  for(let i=0;i<2;i++)within(long(.15,.15),0,'long route')
+  for(const down of [.25,.35])within(long(.15,down),0,'growing queue')
+})
+
+test('a backward clock correction does not mute hockey movement',()=>{
+  const game={...match(),round:1,rate:60,now:1,phase:'live',ack:[0,0]}
+  const engine=prediction(),sent=[]
+  let at=1.3
+  const remote={now:()=>at,send:(_,action)=>{sent.push(action.x);return true}}
+  const input=x=>engine.input(game,{x,y:5,held:false},remote)
+  input(0)
+  at=1.1;input(1)
+  at=1.105;input(2)
+  at=1.12;input(3)
+  assert.deepEqual(sent,[0,1,3])
+})
+
+test('a corrected clock lets the mallet replay new moves behind an unacknowledged press',()=>{
+  const game={...match(),round:1,rate:60,now:10,phase:'live',ack:[0,0]}
+  const engine=prediction(),sent=[]
+  let at=10.234,view
+  const remote={now:()=>at,send:(_,action)=>{sent.push([action.seq,action.held]);return true}}
+  engine.update(game,at)
+  engine.frame(game,{x:0,y:5.88,held:true},remote,1/60)
+  at=10.05
+  for(let i=0;i<6;i++) {
+    at+=1/60
+    view=engine.frame(game,{x:3,y:5,held:false},remote,1/60)
+  }
+  assert.deepEqual(sent,[[1,true],[2,false]])
+  assert.equal(view.players[0].held,false)
+  assert(view.players[0].x>2,`mallet at ${view.players[0].x}, target 3`)
+})
+
+test('a correction preserves a queued charge release before the next press',()=>{
+  const game={...match(),round:1,rate:60,now:10,phase:'live',ack:[0,0]}
+  Object.assign(game.players[0],{held:true,charge:.3})
+  const engine=prediction()
+  let at=10.22
+  const remote={now:()=>at,send:()=>true}
+  engine.update(game,at)
+  engine.input(game,{x:0,y:5,held:true},remote)
+  at+=.02
+  engine.input(game,{x:1,y:5,held:true},remote)
+  at+=.02
+  engine.input(game,{x:2,y:5,held:false},remote)
+  at=10.05
+  const view=engine.frame(game,{x:3,y:5,held:true},remote,1/60)
+  assert.equal(view.players[0].held,true)
+  assert(view.players[0].armed>0,'the previous release must still arm the shot')
+  assert.equal(game.players[0].armed,0)
+})
+
+test('a repair leaves room for the table tick even when the latest delay is all one way',()=>{
+  const echo=echoLink()
+  within(echo(.52,.04),.24,'first delayed probe')
+  // True time is at the far end of this probe. Snapping to its midpoint
+  // would put the clock 40 ms behind, after it started 240 ms ahead.
+  const error=echo(0,.08)
+  assert(error>=.006&&error<=.0125,'correct only as far as the tick allowance')
+})
+
 test('delayed hockey control replays free steps, queued input is acknowledged only after application',()=>{
   const g=match()
   g.phase='live'

@@ -95,12 +95,17 @@ export function prediction() {
       const action={...cmd,seq:seq+1,round:game.round,at,age:Math.max(0,at-game.now)}
       // Sample locally on every frame, even at 10 network updates/s. Group
       // unsent samples under the next acknowledgement for replay only.
+      // Keep replay in input order when the clock steps back. A future
+      // timestamp at the front would also block every move behind it.
+      for(let i=pending.length-1;i>=0&&pending[i].at>at;i--)pending[i].at=at
       const last=pending.at(-1)
       if(!last||last.x!==cmd.x||last.y!==cmd.y||last.held!==cmd.held) {
         pending.push(action)
         if(pending.length>64)pending.shift()
       }
-      if(!edge&&(coords===prior.coords||remote.queued||at-lastSent<1/(game.rate||60)-.0015))return
+      // A clock correction can put lastSent in the future. Don't wait for it.
+      const early=at>=lastSent&&at-lastSent<1/(game.rate||60)-.0015
+      if(!edge&&(coords===prior.coords||remote.queued||early))return
       if(!remote.send('input',action,at))return
       seq=action.seq
       prior={coords,held:cmd.held}

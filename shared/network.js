@@ -30,8 +30,8 @@ export function inputTime(now,client,meter) {
 export const REJOIN=20, COUNTDOWN=3
 
 // Match time stops during recovery. Only a fresh server frame can restart it.
-// Filter clock samples separately from RTT so a delayed echo can't move play
-// backward. A new time base is required after every pause.
+// Use delayed echoes to measure RTT, but ignore them when adjusting match
+// time. A new time base is required after every pause.
 export function matchClock(clock) {
   const meter=latencyMeter()
   let offset=null,frozen=null,measured=false
@@ -54,7 +54,13 @@ export function matchClock(clock) {
       if(data.frozen||frozen!==null||dt>meter.rtt+.032)return
       const sample=data.now+dt/2-time
       if(!measured || offset===null)offset=sample
-      else offset+=Math.max(-.004,Math.min(.004,(sample-offset)*.25))
+      else {
+        // Neither leg can take less than zero time, so server time is within
+        // dt/2 of the sample, plus table tick and rounding error. Step only
+        // to the edge of that range when the clock is outside it, else slew.
+        const error=sample-offset,excess=Math.abs(error)-dt/2-.012
+        offset+=excess>.004?Math.sign(error)*excess:Math.max(-.004,Math.min(.004,error*.25))
+      }
       measured=true
     }
   }
