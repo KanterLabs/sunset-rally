@@ -16,20 +16,31 @@ export function perspective(data,side) {
 
 // Sample a short history for the far handle. Use its actual server target
 // for collisions, so visual interpolation never delays a puck response.
-function opponent(samples,time,fallback) {
+function opponent(samples,time) {
   for(let i=1;i<samples.length;i++) {
     const a=samples[i-1],b=samples[i]
     if(time>b.now||a.now===b.now)continue
     const t=clamp((time-a.now)/(b.now-a.now),0,1)
     return {...b,x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t}
   }
-  return fallback
+  // Hold at the end of a gap. Jumping to the predicted target here
+  // makes the handle snap back when interpolation resumes.
+  return samples.at(-1)
+}
+
+// Advance on display frames. Slew small clock and buffer changes instead
+// of jumping to a new time every time a packet arrives.
+function advance(time,target,dt) {
+  if(time==null||Math.abs(target-time-dt)>.2)return target
+  const next=time+dt
+  return next+clamp((target-next)*dt*5,-dt*.1,dt*.1)
 }
 export function predict(game,pending,cmd,now) {
   const sim=copyTable(game)
   // Keep local physics running across a slow update or a short stall.
   // Beyond 200 ms wait for a real puck position before simulating further.
-  const frames=clamp(Math.round((now-game.now)/DT)+1,1,MAX_STEPS)
+  const exact=clamp((now-game.now)/DT+1,1,MAX_STEPS)
+  const frames=Math.ceil(exact-1e-8)
   let next=0
   for(let i=0;i<frames;i++) {
     const at=game.now+i*DT
@@ -37,8 +48,15 @@ export function predict(game,pending,cmd,now) {
     if(i===frames-1)move(sim,0,cmd)
     // Don't invent a serve or commit a predicted goal.
     if(sim.phase==='ready')sim.timer=Math.max(sim.timer,2*DT)
+    const {x,y}=sim.puck
     step(sim)
     if(sim.phase!==game.phase)break
+    // Draw between adjacent physics steps on 90/120/144 Hz displays.
+    // The fractional position never feeds back into a collision.
+    if(i===frames-1) {
+      sim.puck.x+=(x-sim.puck.x)*(frames-exact)
+      sim.puck.y+=(y-sim.puck.y)*(frames-exact)
+    }
   }
   return {...game,players:sim.players,puck:sim.puck}
 }
@@ -50,15 +68,24 @@ function corrected(before,after,dt,speed) {
 }
 export function prediction() {
   let pending=[],samples=[],previous=null,seq=0,prior=null,lastSent=-Infinity
+  let displayTime,opponentTime,transit,tick
   return {
     update(game,received) {
       seq=Math.max(seq,game.ack[0])
       pending=pending.filter(c=>c.seq>game.ack[0])
-      if(samples.length&&samples.at(-1).phase!==game.phase) {
+      const phase=samples.at(-1)?.phase
+      if(phase&&phase!==game.phase&&!(phase==='ready'&&game.phase==='live')) {
         samples=[]
         previous=null
+        displayTime=opponentTime=transit=tick=undefined
       }
-      samples.push({...game.players[1],phase:game.phase,now:game.now,received})
+      // Compact timestamps round each tick to a millisecond. Recover the
+      // spacing of the server's fixed steps, resetting after a discontinuity.
+      const aligned=tick==null?game.now:tick+Math.round((game.now-tick)/DT)*DT
+      tick=Math.abs(aligned-game.now)>.0011?game.now:aligned
+      const age=clamp(received-game.now,0,.2)
+      transit=transit==null?age:transit+clamp(age-transit,-.02,.02)*.12
+      samples.push({...game.players[1],phase:game.phase,now:tick})
       if(samples.length>12)samples.shift()
     },
     input(game,cmd,remote,force=false) {
@@ -83,9 +110,12 @@ export function prediction() {
       if(game.phase==='over')return game
       this.input(game,cmd,remote)
       if(game.phase==='goal')return game
-      const now=remote.now(),view=predict(game,pending,cmd,now)
+      const now=remote.now()
+      displayTime=advance(displayTime,now,dt)
+      const view=predict(game,pending,cmd,displayTime+(game.now-tick))
       const delay=Math.max(.034,1/(game.rate||60)+.008)
-      const far=opponent(samples,game.now+(now-samples.at(-1).received)-delay,view.players[1])
+      opponentTime=advance(opponentTime,now-transit-delay,dt)
+      const far=opponent(samples,opponentTime)
       view.players[1]=corrected(previous?.players[1],far,dt,63)
       const before=previous?.players[0]
       if(before&&now-game.now>MAX_STEPS*DT) {
